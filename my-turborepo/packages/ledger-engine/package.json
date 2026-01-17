@@ -1,0 +1,9 @@
+{
+  "name": "@ledger/engine",
+  "version": "0.0.1",
+  "main": "src/index.ts",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^25.0.9"
+  }
+}

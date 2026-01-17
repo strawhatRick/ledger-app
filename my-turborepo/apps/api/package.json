@@ -1,0 +1,16 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@ledger/engine": "*",
+    "@prisma/client": "^6.19.2",
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.7.0"
+  }
+}

@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model StagingEntry {
+  id               String   @id
+  projectId        String
+  partyId          String
+  ledgerCategoryId String
+  entryType        String
+  amount           Float
+  entryDate        DateTime
+  status           String
+}
+
+model LedgerEntry {
+  id              String   @id
+  projectId       String
+  partyId         String
+  ledgerCategoryId String
+  entryType       String
+  amount          Float
+  entryDate       DateTime
+  postingBatchId  String
+
+  postingBatch PostingBatch @relation(fields: [postingBatchId], references: [id])
+}
+
+
+model PostingBatch {
+  id         String   @id
+  projectId  String
+  label      String
+  createdAt  DateTime @default(now())
+
+  ledgerEntries LedgerEntry[]
+}
