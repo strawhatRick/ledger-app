@@ -3,7 +3,18 @@
   "version": "0.0.1",
   "main": "src/index.ts",
   "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "check-types": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test src/**/*.test.ts"
+  },
   "devDependencies": {
-    "@types/node": "^25.0.9"
+    "@repo/eslint-config": "*",
+    "@repo/typescript-config": "*",
+    "@types/node": "^25.0.9",
+    "eslint": "^9.39.1",
+    "tsx": "^4.7.0",
+    "typescript": "5.9.2"
   }
 }

@@ -1,0 +1,134 @@
+import type { CostType, LedgerType, StagingEntry } from "@ledger/engine";
+import { ValidationError } from "./http-errors";
+
+const LEDGER_TYPES: LedgerType[] = ["EXPENSE", "INCOME"];
+const COST_TYPES: CostType[] = ["LABOR", "MATERIAL", "OTHER"];
+
+function asRecord(value: unknown, context: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new ValidationError(`${context} must be an object`);
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function asRequiredString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new ValidationError(`${field} is required`);
+  }
+
+  return value.trim();
+}
+
+function asOptionalString(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    throw new ValidationError("Optional string field must be a string");
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function asAmount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new ValidationError("amount must be a positive number");
+  }
+
+  return value;
+}
+
+function asDate(value: unknown, field: string): Date {
+  const raw = asRequiredString(value, field);
+  const parsed = new Date(raw);
+
+  if (Number.isNaN(parsed.valueOf())) {
+    throw new ValidationError(`${field} must be a valid date string`);
+  }
+
+  return parsed;
+}
+
+function asLedgerType(value: unknown): LedgerType {
+  const raw = asRequiredString(value, "entryType");
+  if (!LEDGER_TYPES.includes(raw as LedgerType)) {
+    throw new ValidationError(
+      `entryType must be one of: ${LEDGER_TYPES.join(", ")}`,
+    );
+  }
+
+  return raw as LedgerType;
+}
+
+function asCostType(value: unknown): CostType {
+  const raw = asRequiredString(value, "costType");
+  if (!COST_TYPES.includes(raw as CostType)) {
+    throw new ValidationError(
+      `costType must be one of: ${COST_TYPES.join(", ")}`,
+    );
+  }
+
+  return raw as CostType;
+}
+
+export function parseProjectId(params: unknown): string {
+  const parsedParams = asRecord(params, "params");
+  return asRequiredString(parsedParams.projectId, "projectId");
+}
+
+export function parseEntryId(params: unknown): string {
+  const parsedParams = asRecord(params, "params");
+  return asRequiredString(parsedParams.id, "id");
+}
+
+export function parseCreateStagingPayload(
+  body: unknown,
+): Omit<StagingEntry, "id" | "status"> {
+  const parsedBody = asRecord(body, "body");
+  const entryType = asLedgerType(parsedBody.entryType);
+  const providedCostType = parsedBody.costType;
+
+  const costType =
+    providedCostType === undefined || providedCostType === null
+      ? "OTHER"
+      : asCostType(providedCostType);
+
+  return {
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    partyId: asRequiredString(parsedBody.partyId, "partyId"),
+    vendorName:
+      asOptionalString(parsedBody.vendorName) ??
+      asRequiredString(parsedBody.partyId, "partyId"),
+    ledgerCategoryId: asRequiredString(
+      parsedBody.ledgerCategoryId,
+      "ledgerCategoryId",
+    ),
+    entryType,
+    costType,
+    amount: asAmount(parsedBody.amount),
+    entryDate: asDate(parsedBody.entryDate, "entryDate"),
+  };
+}
+
+export function parseApproveBody(body: unknown): { postingBatchId: string } {
+  const parsedBody = asRecord(body, "body");
+  return {
+    postingBatchId: asRequiredString(
+      parsedBody.postingBatchId,
+      "postingBatchId",
+    ),
+  };
+}
+
+export function parseCreatePostingBatchBody(body: unknown): { label?: string } {
+  if (body === undefined || body === null) {
+    return {};
+  }
+
+  const parsedBody = asRecord(body, "body");
+  const label = asOptionalString(parsedBody.label);
+  return label ? { label } : {};
+}

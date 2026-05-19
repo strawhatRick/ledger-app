@@ -1,0 +1,217 @@
+import {
+  EntryAlreadyApprovedError,
+  EntryNotFoundError,
+  InvalidStagingStateError,
+  PostingBatchNotFoundError,
+  PostingBatchProjectMismatchError,
+  type LedgerRepository,
+  type StagingEntry,
+} from "@ledger/engine";
+import { Prisma, PrismaClient } from "@prisma/client";
+
+function toDomainStagingEntry(db: {
+  id: string;
+  projectId: string;
+  partyId: string;
+  vendorName: string;
+  ledgerCategoryId: string;
+  entryType: string;
+  costType: string;
+  amount: number;
+  entryDate: Date;
+  status: string;
+}): StagingEntry {
+  return {
+    id: db.id,
+    projectId: db.projectId,
+    partyId: db.partyId,
+    vendorName: db.vendorName,
+    ledgerCategoryId: db.ledgerCategoryId,
+    entryType: db.entryType as StagingEntry["entryType"],
+    costType: db.costType as StagingEntry["costType"],
+    amount: db.amount,
+    entryDate: db.entryDate,
+    status: db.status as StagingEntry["status"],
+  };
+}
+
+export function createPrismaLedgerRepository(
+  prisma: PrismaClient,
+): LedgerRepository {
+  return {
+    async saveStaging(e: StagingEntry): Promise<void> {
+      await prisma.stagingEntry.upsert({
+        where: { id: e.id },
+        update: {
+          status: e.status,
+        },
+        create: {
+          id: e.id,
+          projectId: e.projectId,
+          partyId: e.partyId,
+          vendorName: e.vendorName,
+          ledgerCategoryId: e.ledgerCategoryId,
+          entryType: e.entryType,
+          costType: e.costType,
+          amount: e.amount,
+          entryDate: e.entryDate,
+          status: e.status,
+        },
+      });
+    },
+
+    async getStagingById(id: string): Promise<StagingEntry | null> {
+      const row = await prisma.stagingEntry.findUnique({
+        where: { id },
+      });
+
+      return row ? toDomainStagingEntry(row) : null;
+    },
+
+    async approveSubmittedEntry(
+      e: StagingEntry,
+      postingBatchId: string,
+    ): Promise<void> {
+      await prisma.$transaction(async (tx) => {
+        const batch = await tx.postingBatch.findUnique({
+          where: { id: postingBatchId },
+        });
+
+        if (!batch) {
+          throw new PostingBatchNotFoundError(postingBatchId);
+        }
+
+        if (batch.projectId !== e.projectId) {
+          throw new PostingBatchProjectMismatchError(
+            e.projectId,
+            batch.projectId,
+          );
+        }
+
+        const statusUpdate = await tx.stagingEntry.updateMany({
+          where: { id: e.id, status: "SUBMITTED" },
+          data: { status: "APPROVED" },
+        });
+
+        if (statusUpdate.count !== 1) {
+          const row = await tx.stagingEntry.findUnique({
+            where: { id: e.id },
+            select: { status: true },
+          });
+
+          if (!row) {
+            throw new EntryNotFoundError(e.id);
+          }
+
+          if (row.status === "APPROVED") {
+            throw new EntryAlreadyApprovedError(e.id);
+          }
+
+          throw new InvalidStagingStateError("SUBMITTED", row.status);
+        }
+
+        try {
+          await tx.ledgerEntry.create({
+            data: {
+              id: e.id,
+              projectId: e.projectId,
+              partyId: e.partyId,
+              vendorName: e.vendorName,
+              ledgerCategoryId: e.ledgerCategoryId,
+              entryType: e.entryType,
+              costType: e.costType,
+              amount: e.amount,
+              entryDate: e.entryDate,
+              postingBatch: {
+                connect: { id: postingBatchId },
+              },
+            },
+          });
+        } catch (error: unknown) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            if (error.code === "P2002") {
+              throw new EntryAlreadyApprovedError(e.id);
+            }
+
+            if (error.code === "P2025") {
+              throw new PostingBatchNotFoundError(postingBatchId);
+            }
+          }
+
+          throw error;
+        }
+      });
+    },
+
+    async getLedgerEntries(projectId: string): Promise<StagingEntry[]> {
+      const rows = await prisma.ledgerEntry.findMany({
+        where: { projectId },
+      });
+
+      return rows.map((r) => ({
+        id: r.id,
+        projectId: r.projectId,
+        partyId: r.partyId,
+        vendorName: r.vendorName,
+        ledgerCategoryId: r.ledgerCategoryId,
+        entryType: r.entryType as StagingEntry["entryType"],
+        costType: r.costType as StagingEntry["costType"],
+        amount: r.amount,
+        entryDate: r.entryDate,
+        status: "APPROVED",
+      }));
+    },
+  };
+}
+
+export type CloseOutLedgerEntry = {
+  entryDate: Date;
+  partyId: string;
+  vendorName: string;
+  ledgerCategoryId: string;
+  entryType: StagingEntry["entryType"];
+  costType: StagingEntry["costType"];
+  amount: number;
+  postingBatchId: string;
+};
+
+export async function createPostingBatch(
+  prisma: PrismaClient,
+  projectId: string,
+  label?: string,
+) {
+  const batchId = `BATCH-${Date.now()}`;
+  return prisma.postingBatch.create({
+    data: {
+      id: batchId,
+      projectId,
+      label: label ?? batchId,
+    },
+  });
+}
+
+export async function getCloseOutLedgerEntries(
+  prisma: PrismaClient,
+  projectId: string,
+): Promise<CloseOutLedgerEntry[]> {
+  const rows = await prisma.ledgerEntry.findMany({
+    where: { projectId },
+    orderBy: { entryDate: "asc" },
+    select: {
+      entryDate: true,
+      partyId: true,
+      vendorName: true,
+      ledgerCategoryId: true,
+      entryType: true,
+      costType: true,
+      amount: true,
+      postingBatchId: true,
+    },
+  });
+
+  return rows.map((row) => ({
+    ...row,
+    entryType: row.entryType as StagingEntry["entryType"],
+    costType: row.costType as StagingEntry["costType"],
+  }));
+}

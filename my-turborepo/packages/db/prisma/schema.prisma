@@ -7,37 +7,57 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum EntryType {
+  EXPENSE
+  INCOME
+}
+
+enum StagingStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum CostType {
+  LABOR
+  MATERIAL
+  OTHER
+}
 
 model StagingEntry {
-  id               String   @id
+  id               String        @id
   projectId        String
   partyId          String
+  vendorName       String
   ledgerCategoryId String
-  entryType        String
+  entryType        EntryType
+  costType         CostType      @default(OTHER)
   amount           Float
   entryDate        DateTime
-  status           String
+  status           StagingStatus
 }
 
 model LedgerEntry {
-  id              String   @id
-  projectId       String
-  partyId         String
+  id               String    @id
+  projectId        String
+  partyId          String
+  vendorName       String
   ledgerCategoryId String
-  entryType       String
-  amount          Float
-  entryDate       DateTime
-  postingBatchId  String
+  entryType        EntryType
+  costType         CostType  @default(OTHER)
+  amount           Float
+  entryDate        DateTime
+  postingBatchId   String
 
   postingBatch PostingBatch @relation(fields: [postingBatchId], references: [id])
 }
 
-
 model PostingBatch {
-  id         String   @id
-  projectId  String
-  label      String
-  createdAt  DateTime @default(now())
+  id        String   @id
+  projectId String
+  label     String
+  createdAt DateTime @default(now())
 
   ledgerEntries LedgerEntry[]
 }
