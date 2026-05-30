@@ -11,7 +11,13 @@
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.0.1",
+    "@mui/material": "^9.0.1",
+    "@mui/x-date-pickers": "^9.2.0",
     "@repo/ui": "*",
+    "dayjs": "^1.11.20",
     "next": "16.1.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
