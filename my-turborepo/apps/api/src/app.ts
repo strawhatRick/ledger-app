@@ -15,6 +15,7 @@ import {
   createVendorConsignment,
   createVendorPayment,
   getVendorBalance,
+  reconcileVendorInvoice,
   receiveVendorInvoice,
 } from "./vendor-payment-service";
 import {
@@ -51,6 +52,7 @@ import {
   parseProjectId,
   parseVendorConsignmentBody,
   parseVendorInvoiceBody,
+  parseVendorInvoiceId,
   parseVendorPaymentBody,
   parseStockConsumptionBody,
   parseStockItemBody,
@@ -91,6 +93,7 @@ export type ApiAppDependencies = {
   getCustomerAgreementBalance?: (agreementId: string) => Promise<unknown>;
   createVendorConsignment?: (input: ReturnType<typeof parseVendorConsignmentBody>) => Promise<unknown>;
   receiveVendorInvoice?: (input: ReturnType<typeof parseVendorInvoiceBody>) => Promise<unknown>;
+  reconcileVendorInvoice?: (input: { tenantId: string; invoiceId: string }) => Promise<unknown>;
   createVendorPayment?: (input: ReturnType<typeof parseVendorPaymentBody>) => Promise<unknown>;
   getVendorBalance?: (tenantId: string, projectId: string, vendorId: string) => Promise<unknown>;
   createStockItem?: (input: ReturnType<typeof parseStockItemBody>) => Promise<unknown>;
@@ -432,6 +435,30 @@ export function createApp(deps: ApiAppDependencies) {
   );
 
   app.post(
+    "/vendor-invoices/:invoiceId/reconcile",
+    asyncHandler(async (req, res) => {
+      if (!deps.reconcileVendorInvoice) {
+        res.status(501).json({ error: "Vendor invoice reconciliation service is unavailable" });
+        return;
+      }
+      const tenantId = req.header("X-Tenant-Id");
+      if (!tenantId || tenantId.trim().length === 0) {
+        throw new ValidationError("X-Tenant-Id is required");
+      }
+      const invoiceId = parseVendorInvoiceId(req.params);
+      res.json(
+        await runMutation(
+          req,
+          tenantId,
+          "VENDOR_INVOICE_RECONCILE",
+          () => deps.reconcileVendorInvoice!({ tenantId, invoiceId }),
+          deps.runOperation,
+        ),
+      );
+    }),
+  );
+
+  app.post(
     "/vendor-payments",
     asyncHandler(async (req, res) => {
       if (!deps.createVendorPayment) {
@@ -652,6 +679,7 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
       getCustomerAgreementBalance(prisma, agreementId),
     createVendorConsignment: (input) => createVendorConsignment(prisma, input),
     receiveVendorInvoice: (input) => receiveVendorInvoice(prisma, input),
+    reconcileVendorInvoice: (input) => reconcileVendorInvoice(prisma, input),
     createVendorPayment: (input) => createVendorPayment(prisma, input),
     getVendorBalance: (tenantId, projectId, vendorId) =>
       getVendorBalance(prisma, tenantId, projectId, vendorId),

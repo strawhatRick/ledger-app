@@ -40,6 +40,14 @@ export type CreateVendorPaymentInput = {
   reference?: string | null;
 };
 
+export type ReconcileVendorInvoiceInput = {
+  tenantId: string;
+  invoiceId: string;
+};
+
+export class VendorInvoiceNotFoundError extends Error {}
+export class VendorInvoiceReconciliationError extends Error {}
+
 function moneyCents(value: string): number {
   const [whole, fraction = ""] = value.split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
@@ -140,6 +148,52 @@ export async function receiveVendorInvoice(
     });
 
     return invoice;
+  });
+}
+
+export async function reconcileVendorInvoice(
+  prisma: PrismaClient,
+  input: ReconcileVendorInvoiceInput,
+) {
+  return prisma.$transaction(async (tx) => {
+    const invoice = await tx.vendorInvoice.findUnique({
+      where: { id: input.invoiceId },
+      include: {
+        consignment: {
+          include: { payments: { select: { amount: true } } },
+        },
+      },
+    });
+
+    if (!invoice || invoice.tenantId !== input.tenantId) {
+      throw new VendorInvoiceNotFoundError(`Vendor invoice not found: ${input.invoiceId}`);
+    }
+    if (invoice.status === "RECONCILED") {
+      return invoice;
+    }
+    if (invoice.totalAmount.toString() !== invoice.consignment.liabilityAmount.toString()) {
+      throw new VendorInvoiceReconciliationError(
+        "Vendor invoice total does not match the consignment liability; reconciliation requires a reviewed adjustment",
+      );
+    }
+
+    const paidAmount = invoice.consignment.payments.reduce(
+      (sum, payment) => sum + decimalToNumber(payment.amount),
+      0,
+    );
+    const fullyPaid = paidAmount >= decimalToNumber(invoice.consignment.liabilityAmount);
+    const updatedInvoice = await tx.vendorInvoice.update({
+      where: { id: invoice.id },
+      data: { status: "RECONCILED" },
+    });
+    if (fullyPaid) {
+      await tx.vendorConsignment.update({
+        where: { id: invoice.consignmentId },
+        data: { status: "CLOSED" },
+      });
+    }
+
+    return updatedInvoice;
   });
 }
 

@@ -313,6 +313,11 @@ export function parseVendorInvoiceBody(body: unknown): VendorInvoiceRequest {
   };
 }
 
+export function parseVendorInvoiceId(params: unknown): string {
+  const parsedParams = asRecord(params, "params");
+  return asRequiredString(parsedParams.invoiceId, "invoiceId");
+}
+
 export type VendorPaymentRequest = {
   tenantId: string;
   projectId: string;

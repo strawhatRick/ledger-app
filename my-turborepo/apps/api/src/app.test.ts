@@ -237,6 +237,29 @@ test("customer GST declaration endpoint passes the immutable declaration payload
   });
 });
 
+test("vendor invoice reconciliation endpoint requires tenant context", async (t) => {
+  let received: unknown;
+  const deps = {
+    ...makeDeps(),
+    reconcileVendorInvoice: async (input: { tenantId: string; invoiceId: string }) => {
+      received = input;
+      return { id: input.invoiceId, status: "RECONCILED" };
+    },
+  };
+
+  await withServer(t, deps, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/vendor-invoices/invoice-1/reconcile`, {
+      method: "POST",
+      headers: { "X-Tenant-Id": "tenant-1" },
+    });
+    const payload = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(payload.status, "RECONCILED");
+    assert.deepEqual(received, { tenantId: "tenant-1", invoiceId: "invoice-1" });
+  });
+});
+
 test("approve rejects posting batch from another project", async (t) => {
   await withServer(t, makeDeps(), async (baseUrl) => {
     const created = await postJson(baseUrl, "/staging", {
