@@ -13,6 +13,7 @@ import {
   HelpOutlined,
   Menu as MenuIcon,
   NotificationsNone,
+  Payments,
   Search,
   Settings,
 } from "@mui/icons-material";
@@ -55,6 +56,7 @@ const navItems = [
   { href: "/ledger", label: "Ledger", icon: <AccountBalance /> },
   { href: "/reports", label: "Reports", icon: <Assessment /> },
   { href: "/vendors", label: "Vendors", icon: <Engineering /> },
+  { href: "/vendors/payments", label: "Vendor Payments", icon: <Payments /> },
   { href: "/categories", label: "Categories", icon: <Category /> },
   { href: "/admin/users", label: "Users & Roles", icon: <Group /> },
 ];

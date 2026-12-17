@@ -121,6 +121,80 @@ export async function createVendorPayment(
   );
 }
 
+export type VendorBalance = {
+  tenantId: string;
+  projectId: string;
+  vendorId: string;
+  totalLiability: number;
+  totalPaid: number;
+  totalOutstanding: number;
+  totalUnbilledPaid: number;
+  consignments: Array<{
+    consignmentId: string;
+    reference: string;
+    receivedAt: string;
+    liabilityAmount: number;
+    paidAmount: number;
+    outstandingAmount: number;
+    invoiceReceived: boolean;
+    unbilledPaidAmount: number;
+    status: string;
+  }>;
+};
+
+export async function createVendorConsignment(
+  input: {
+    tenantId: string;
+    projectId: string;
+    vendorId: string;
+    reference: string;
+    receivedAt?: string;
+    liabilityAmount: string | number;
+  },
+  options?: RequestOptions,
+) {
+  return requestJson<{ id: string }>(
+    "/vendor-consignments",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function receiveVendorInvoice(
+  input: {
+    consignmentId: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    receivedAt: string;
+    taxTreatment: "GST_APPLICABLE" | "GST_NOT_APPLICABLE" | "GST_PENDING";
+    taxableBase: string | number;
+    cgstAmount: string | number;
+    sgstAmount: string | number;
+    igstAmount: string | number;
+    totalAmount: string | number;
+  },
+  options?: RequestOptions,
+) {
+  return requestJson<{ id: string }>(
+    "/vendor-invoices",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function getVendorBalance(
+  tenantId: string,
+  projectId: string,
+  vendorId: string,
+) {
+  return requestJson<VendorBalance>(
+    `/projects/${encodeURIComponent(projectId)}/vendors/${encodeURIComponent(vendorId)}/balance?tenantId=${encodeURIComponent(tenantId)}`,
+    "GET",
+  );
+}
+
 export async function createStockReceipt(
   input: {
     tenantId: string;
