@@ -31,6 +31,7 @@ import { downloadExport, getProfitLoss } from "../lib/api";
 import { useAppState } from "../state/AppState";
 import { useEffect } from "react";
 import Link from "next/link";
+import { saveBlobAsDownload } from "../lib/download";
 
 export default function DashboardPage() {
   const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
@@ -49,12 +50,7 @@ export default function DashboardPage() {
           idempotencyKey: crypto.randomUUID(),
         }),
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `constructfin-${projectId}-close-out.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveBlobAsDownload(blob, `constructfin-${projectId}-close-out.xlsx`);
       notify("Close-out report downloaded", "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Export failed", "error");

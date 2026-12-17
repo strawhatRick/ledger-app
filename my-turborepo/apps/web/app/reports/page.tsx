@@ -24,6 +24,7 @@ import { downloadExport, getProfitLoss } from "../lib/api";
 import { useAppState } from "../state/AppState";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { saveBlobAsDownload } from "../lib/download";
 
 const breakdown: Array<[string, string, string, string, string, string]> = [
   ["01-000", "General Conditions", "$150,000", "$142,500", "+$7,500", "Under"],
@@ -65,7 +66,7 @@ export default function ReportsPage() {
 
   async function refresh() {
     try {
-      setProfitLoss(await getProfitLoss(projectId));
+      setProfitLoss(await runOperation("pnl-refresh", () => getProfitLoss(projectId)));
       notify("P&L refreshed from backend", "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Failed to refresh P&L", "error");
@@ -80,12 +81,7 @@ export default function ReportsPage() {
           idempotencyKey: crypto.randomUUID(),
         }),
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveBlobAsDownload(blob, filename);
       notify(`${filename} downloaded`, "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Export failed", "error");
@@ -100,7 +96,9 @@ export default function ReportsPage() {
           <Typography color="text.secondary">Real-time financial summary for Project Alpha.</Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" onClick={refresh}>Refresh P&L</Button>
+          <Button variant="outlined" onClick={refresh} disabled={isOperationBusy("pnl-refresh")}>
+            {isOperationBusy("pnl-refresh") ? "Refreshing..." : "Refresh P&L"}
+          </Button>
           <Button
             variant="contained"
             startIcon={<Download />}

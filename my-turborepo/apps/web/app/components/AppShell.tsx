@@ -65,6 +65,7 @@ const navItems = [
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { tenantId, projectId, persona, setTenantId, setProjectId, setPersona } = useAppState();
 
   return (
     <Stack sx={{ height: "100%", bgcolor: steelStone.surfaceContainerLow }}>
@@ -78,6 +79,26 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             Project Finance
           </Typography>
         </Box>
+      </Stack>
+      <Stack spacing={1} sx={{ px: 2, pb: 2, display: { xs: "flex", lg: "none" } }}>
+        <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 800 }}>
+          Workspace context
+        </Typography>
+        <FormControl size="small" fullWidth>
+          <Select aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            {projects.map((project) => <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" fullWidth>
+          <Select aria-label="Company" value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+            {tenants.map((tenant) => <MenuItem key={tenant.id} value={tenant.id}>{tenant.name}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <FormControl size="small" fullWidth>
+          <Select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)}>
+            {personas.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+          </Select>
+        </FormControl>
       </Stack>
       <List sx={{ px: 1.5, flex: 1 }}>
         {navItems.map((item) => {
@@ -158,7 +179,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : null}
           <TextField
             placeholder="Search projects, ledgers, vendors..."
-            sx={{ width: { xs: "100%", md: 420 }, maxWidth: 520 }}
+            aria-label="Global search"
+            sx={{ flex: 1, minWidth: 0, width: { md: 420 }, maxWidth: 520 }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -199,10 +221,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Select>
             </FormControl>
           </Stack>
-          <IconButton>
+          <IconButton aria-label="Notifications">
             <NotificationsNone />
           </IconButton>
-          <IconButton>
+          <IconButton aria-label="Help">
             <HelpOutlined />
           </IconButton>
           <Avatar sx={{ bgcolor: "primary.main", width: 34, height: 34 }}>

@@ -25,6 +25,7 @@ import { ledgerRows } from "../lib/mockData";
 import { useAppState } from "../state/AppState";
 import { downloadExport, getProfitLoss } from "../lib/api";
 import { useEffect } from "react";
+import { saveBlobAsDownload } from "../lib/download";
 
 export default function LedgerPage() {
   const { entries, projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
@@ -56,12 +57,7 @@ export default function LedgerPage() {
           idempotencyKey: crypto.randomUUID(),
         }),
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `constructfin-${projectId}-ledger.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveBlobAsDownload(blob, `constructfin-${projectId}-ledger.xlsx`);
       notify("Ledger export downloaded", "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Ledger export failed", "error");
