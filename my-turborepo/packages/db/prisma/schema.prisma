@@ -25,6 +25,68 @@ enum CostType {
   OTHER
 }
 
+enum AgreementStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum PropertyType {
+  FLAT
+  GARAGE
+  COMMERCIAL
+}
+
+enum MilestoneStatus {
+  PLANNED
+  DUE
+  PARTIALLY_PAID
+  PAID
+}
+
+enum TaxTreatment {
+  GST_APPLICABLE
+  GST_NOT_APPLICABLE
+  GST_PENDING
+}
+
+enum CustomerInvoiceStatus {
+  GENERATED
+  GST_LIABILITY_PENDING
+  COLLECTED
+  CANCELLED
+}
+
+enum VendorInvoiceStatus {
+  PENDING
+  RECEIVED
+  VERIFIED
+  RECONCILED
+}
+
+enum ConsignmentStatus {
+  RECEIVED
+  INVOICED
+  CLOSED
+}
+
+enum AsyncOperationStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum StockMovementType {
+  RECEIPT
+  TRANSFER
+  CONSUMPTION
+  RETURN
+  WASTAGE
+  ADJUSTMENT
+}
+
 model StagingEntry {
   id               String        @id
   projectId        String
@@ -60,4 +122,429 @@ model PostingBatch {
   createdAt DateTime @default(now())
 
   ledgerEntries LedgerEntry[]
+}
+
+model Tenant {
+  id          String              @id @default(cuid())
+  name        String
+  slug        String              @unique
+  createdAt   DateTime            @default(now())
+  memberships TenantMembership[]
+  projects    Project[]
+  customers   Customer[]
+  vendors     Vendor[]
+  agreements  CustomerAgreement[]
+  gstRules    GstRule[]
+  attachments Attachment[]
+  auditEvents AuditEvent[]
+  operations  AsyncOperation[]
+}
+
+model User {
+  id          String             @id @default(cuid())
+  email       String             @unique
+  name        String
+  createdAt   DateTime           @default(now())
+  memberships TenantMembership[]
+}
+
+model TenantMembership {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  persona   String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model Project {
+  id           String              @id @default(cuid())
+  tenantId     String
+  name         String
+  code         String
+  createdAt    DateTime            @default(now())
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  units        PropertyUnit[]
+  agreements   CustomerAgreement[]
+  consignments VendorConsignment[]
+  payments     VendorPayment[]
+  locations    StockLocation[]
+  movements    StockMovement[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model Customer {
+  id         String              @id @default(cuid())
+  tenantId   String
+  name       String
+  email      String?
+  phone      String?
+  createdAt  DateTime            @default(now())
+  tenant     Tenant              @relation(fields: [tenantId], references: [id])
+  agreements CustomerAgreement[]
+
+  @@index([tenantId, name])
+}
+
+model Vendor {
+  id           String              @id @default(cuid())
+  tenantId     String
+  name         String
+  taxTreatment TaxTreatment        @default(GST_PENDING)
+  createdAt    DateTime            @default(now())
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  consignments VendorConsignment[]
+  payments     VendorPayment[]
+  invoices     VendorInvoice[]
+
+  @@index([tenantId, name])
+}
+
+model PropertyUnit {
+  id             String          @id @default(cuid())
+  tenantId       String
+  projectId      String
+  code           String
+  type           PropertyType
+  floor          String?
+  createdAt      DateTime        @default(now())
+  project        Project         @relation(fields: [projectId], references: [id])
+  agreementUnits AgreementUnit[]
+
+  @@unique([projectId, code])
+  @@index([tenantId, projectId])
+}
+
+model CustomerAgreement {
+  id                 String              @id @default(cuid())
+  tenantId           String
+  customerId         String
+  projectId          String
+  agreementReference String
+  agreementDate      DateTime
+  status             AgreementStatus     @default(DRAFT)
+  totalContractValue Decimal             @db.Decimal(18, 2)
+  summary            Json
+  createdAt          DateTime            @default(now())
+  tenant             Tenant              @relation(fields: [tenantId], references: [id])
+  customer           Customer            @relation(fields: [customerId], references: [id])
+  project            Project             @relation(fields: [projectId], references: [id])
+  units              AgreementUnit[]
+  gstDeclaration     GstDeclaration?
+  milestones         CustomerMilestone[]
+  payments           CustomerPayment[]
+  invoices           CustomerInvoice[]
+
+  @@unique([tenantId, agreementReference])
+  @@index([tenantId, customerId])
+  @@index([projectId])
+}
+
+model AgreementUnit {
+  id             String              @id @default(cuid())
+  agreementId    String
+  propertyUnitId String
+  agreedValue    Decimal             @db.Decimal(18, 2)
+  agreement      CustomerAgreement   @relation(fields: [agreementId], references: [id])
+  propertyUnit   PropertyUnit        @relation(fields: [propertyUnitId], references: [id])
+  milestones     CustomerMilestone[]
+
+  @@unique([agreementId, propertyUnitId])
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  fileName   String
+  mimeType   String
+  storageKey String
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, entityType, entityId])
+}
+
+model GstDeclaration {
+  id           String            @id @default(cuid())
+  agreementId  String            @unique
+  confirmedAt  DateTime
+  method       String
+  attachmentId String?
+  immutable    Boolean           @default(true)
+  agreement    CustomerAgreement @relation(fields: [agreementId], references: [id])
+
+  @@index([attachmentId])
+}
+
+model GstRule {
+  id            String              @id @default(cuid())
+  tenantId      String
+  key           String
+  taxableRate   Decimal             @db.Decimal(8, 4)
+  cgstRate      Decimal             @db.Decimal(8, 4)
+  sgstRate      Decimal             @db.Decimal(8, 4)
+  igstRate      Decimal             @db.Decimal(8, 4)
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  tenant        Tenant              @relation(fields: [tenantId], references: [id])
+  milestones    CustomerMilestone[]
+
+  @@unique([tenantId, key, effectiveFrom])
+  @@index([tenantId, key])
+}
+
+model CustomerMilestone {
+  id                String                      @id @default(cuid())
+  agreementId       String
+  agreementUnitId   String
+  gstRuleId         String
+  milestoneKey      String
+  title             String
+  constructionStage String
+  stageOrder        Int
+  dueDate           DateTime
+  baseAmount        Decimal                     @db.Decimal(18, 2)
+  status            MilestoneStatus             @default(PLANNED)
+  agreement         CustomerAgreement           @relation(fields: [agreementId], references: [id])
+  agreementUnit     AgreementUnit               @relation(fields: [agreementUnitId], references: [id])
+  gstRule           GstRule                     @relation(fields: [gstRuleId], references: [id])
+  allocations       CustomerPaymentAllocation[]
+  invoiceLines      CustomerInvoiceLine[]
+
+  @@index([agreementId, dueDate, stageOrder])
+  @@index([agreementUnitId])
+}
+
+model CustomerPayment {
+  id          String                      @id @default(cuid())
+  tenantId    String
+  agreementId String
+  receivedAt  DateTime
+  amount      Decimal                     @db.Decimal(18, 2)
+  reference   String?
+  status      String                      @default("RECEIVED")
+  agreement   CustomerAgreement           @relation(fields: [agreementId], references: [id])
+  allocations CustomerPaymentAllocation[]
+  invoice     CustomerInvoice?
+
+  @@index([tenantId, agreementId, receivedAt])
+}
+
+model CustomerPaymentAllocation {
+  id             String            @id @default(cuid())
+  paymentId      String
+  milestoneId    String
+  amount         Decimal           @db.Decimal(18, 2)
+  taxableBase    Decimal           @db.Decimal(18, 2)
+  gstAmount      Decimal           @db.Decimal(18, 2)
+  cgstAmount     Decimal           @db.Decimal(18, 2)
+  sgstAmount     Decimal           @db.Decimal(18, 2)
+  igstAmount     Decimal           @db.Decimal(18, 2)
+  overrideReason String?
+  payment        CustomerPayment   @relation(fields: [paymentId], references: [id])
+  milestone      CustomerMilestone @relation(fields: [milestoneId], references: [id])
+
+  @@unique([paymentId, milestoneId])
+  @@index([milestoneId])
+}
+
+model CustomerInvoice {
+  id                  String                @id @default(cuid())
+  tenantId            String
+  agreementId         String
+  projectId           String
+  paymentId           String                @unique
+  invoiceNumber       String
+  financialYear       String
+  issueDate           DateTime
+  paymentReceiptDate  DateTime
+  gstPeriod           String
+  status              CustomerInvoiceStatus @default(GENERATED)
+  gstLiabilityPending Boolean               @default(false)
+  agreement           CustomerAgreement     @relation(fields: [agreementId], references: [id])
+  payment             CustomerPayment       @relation(fields: [paymentId], references: [id])
+  lines               CustomerInvoiceLine[]
+
+  @@unique([tenantId, projectId, financialYear, invoiceNumber])
+  @@index([tenantId, agreementId])
+}
+
+model CustomerInvoiceLine {
+  id          String            @id @default(cuid())
+  invoiceId   String
+  milestoneId String
+  taxableBase Decimal           @db.Decimal(18, 2)
+  cgstAmount  Decimal           @db.Decimal(18, 2)
+  sgstAmount  Decimal           @db.Decimal(18, 2)
+  igstAmount  Decimal           @db.Decimal(18, 2)
+  totalGst    Decimal           @db.Decimal(18, 2)
+  invoice     CustomerInvoice   @relation(fields: [invoiceId], references: [id])
+  milestone   CustomerMilestone @relation(fields: [milestoneId], references: [id])
+
+  @@unique([invoiceId, milestoneId])
+}
+
+model VendorConsignment {
+  id          String                    @id @default(cuid())
+  tenantId    String
+  projectId   String
+  vendorId    String
+  reference   String
+  receivedAt  DateTime
+  status      ConsignmentStatus         @default(RECEIVED)
+  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
+  project     Project                   @relation(fields: [projectId], references: [id])
+  invoice     VendorInvoice?
+  payments    VendorPaymentAllocation[]
+  stockLayers StockReceiptLayer[]
+
+  @@unique([projectId, reference])
+  @@index([tenantId, vendorId, projectId])
+}
+
+model VendorInvoice {
+  id            String              @id @default(cuid())
+  tenantId      String
+  vendorId      String
+  consignmentId String              @unique
+  invoiceNumber String
+  invoiceDate   DateTime
+  receivedAt    DateTime
+  taxTreatment  TaxTreatment
+  taxableBase   Decimal             @db.Decimal(18, 2)
+  cgstAmount    Decimal             @db.Decimal(18, 2)
+  sgstAmount    Decimal             @db.Decimal(18, 2)
+  igstAmount    Decimal             @db.Decimal(18, 2)
+  totalAmount   Decimal             @db.Decimal(18, 2)
+  status        VendorInvoiceStatus @default(RECEIVED)
+  vendor        Vendor              @relation(fields: [vendorId], references: [id])
+  consignment   VendorConsignment   @relation(fields: [consignmentId], references: [id])
+
+  @@unique([tenantId, vendorId, invoiceNumber])
+  @@index([tenantId, vendorId])
+}
+
+model VendorPayment {
+  id          String                    @id @default(cuid())
+  tenantId    String
+  projectId   String
+  vendorId    String
+  paidAt      DateTime
+  amount      Decimal                   @db.Decimal(18, 2)
+  reference   String?
+  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
+  project     Project                   @relation(fields: [projectId], references: [id])
+  allocations VendorPaymentAllocation[]
+
+  @@index([tenantId, vendorId, projectId, paidAt])
+}
+
+model VendorPaymentAllocation {
+  id                String            @id @default(cuid())
+  paymentId         String
+  consignmentId     String
+  amount            Decimal           @db.Decimal(18, 2)
+  unbilledLiability Boolean           @default(false)
+  payment           VendorPayment     @relation(fields: [paymentId], references: [id])
+  consignment       VendorConsignment @relation(fields: [consignmentId], references: [id])
+
+  @@unique([paymentId, consignmentId])
+  @@index([consignmentId])
+}
+
+model StockItem {
+  id            String              @id @default(cuid())
+  tenantId      String
+  sku           String
+  name          String
+  unitOfMeasure String
+  createdAt     DateTime            @default(now())
+  layers        StockReceiptLayer[]
+  movements     StockMovement[]
+
+  @@unique([tenantId, sku])
+}
+
+model StockLocation {
+  id        String              @id @default(cuid())
+  projectId String
+  name      String
+  project   Project             @relation(fields: [projectId], references: [id])
+  layers    StockReceiptLayer[]
+  movements StockMovement[]
+
+  @@unique([projectId, name])
+}
+
+model StockReceiptLayer {
+  id                String             @id @default(cuid())
+  stockItemId       String
+  locationId        String
+  consignmentId     String?
+  receivedAt        DateTime
+  quantityReceived  Decimal            @db.Decimal(18, 3)
+  quantityRemaining Decimal            @db.Decimal(18, 3)
+  unitCost          Decimal            @db.Decimal(18, 2)
+  stockItem         StockItem          @relation(fields: [stockItemId], references: [id])
+  location          StockLocation      @relation(fields: [locationId], references: [id])
+  consignment       VendorConsignment? @relation(fields: [consignmentId], references: [id])
+
+  @@index([stockItemId, locationId, receivedAt])
+}
+
+model StockMovement {
+  id          String            @id @default(cuid())
+  projectId   String
+  stockItemId String
+  locationId  String
+  type        StockMovementType
+  quantity    Decimal           @db.Decimal(18, 3)
+  occurredAt  DateTime
+  approvedBy  String?
+  reference   String?
+  project     Project           @relation(fields: [projectId], references: [id])
+  stockItem   StockItem         @relation(fields: [stockItemId], references: [id])
+  location    StockLocation     @relation(fields: [locationId], references: [id])
+
+  @@index([projectId, stockItemId, occurredAt])
+}
+
+model AsyncOperation {
+  id              String               @id @default(cuid())
+  tenantId        String
+  operationType   String
+  idempotencyKey  String
+  status          AsyncOperationStatus @default(QUEUED)
+  resultReference String?
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime             @default(now())
+  tenant          Tenant               @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, operationType, idempotencyKey])
+  @@index([tenantId, status, createdAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  action     String
+  actorId    String?
+  payload    Json
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, entityType, entityId, createdAt])
 }
