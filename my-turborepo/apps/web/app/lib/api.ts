@@ -217,6 +217,75 @@ export async function createStockReceipt(
   );
 }
 
+export type StockMutationInput = {
+  projectId: string;
+  stockItemId: string;
+  locationId: string;
+  quantity: string | number;
+  occurredAt?: string;
+  approvedBy: string;
+  reference?: string;
+};
+
+export async function createStockItem(
+  input: { tenantId: string; sku: string; name: string; unitOfMeasure: string },
+  options?: RequestOptions,
+) {
+  return requestJson<{ id: string }>("/stock/items", "POST", input, options);
+}
+
+export async function createStockLocation(
+  input: { projectId: string; name: string },
+  options?: RequestOptions,
+) {
+  return requestJson<{ id: string }>("/stock/locations", "POST", input, options);
+}
+
+export async function consumeStock(
+  input: StockMutationInput,
+  options?: RequestOptions,
+) {
+  return requestJson<{ movement: { id: string; totalCost: string } }>(
+    "/stock/consumptions",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function transferStock(
+  input: StockMutationInput & { destinationLocationId: string },
+  options?: RequestOptions,
+) {
+  return requestJson<{ destinationMovement: { id: string } }>(
+    "/stock/transfers",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function returnStock(
+  input: StockMutationInput,
+  options?: RequestOptions,
+) {
+  return requestJson<{ movement: { id: string } }>("/stock/returns", "POST", input, options);
+}
+
+export async function wasteStock(
+  input: StockMutationInput,
+  options?: RequestOptions,
+) {
+  return requestJson<{ movement: { id: string } }>("/stock/wastage", "POST", input, options);
+}
+
+export async function adjustStock(
+  input: StockMutationInput & { direction: "INCREASE" | "DECREASE"; unitCost?: string | number },
+  options?: RequestOptions,
+) {
+  return requestJson<{ movement: { id: string } }>("/stock/adjustments", "POST", input, options);
+}
+
 export async function getStockBalance(
   projectId: string,
   stockItemId: string,

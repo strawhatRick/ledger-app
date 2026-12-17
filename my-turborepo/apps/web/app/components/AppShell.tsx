@@ -14,6 +14,7 @@ import {
   Menu as MenuIcon,
   NotificationsNone,
   Payments,
+  Inventory2,
   Search,
   Settings,
 } from "@mui/icons-material";
@@ -57,6 +58,7 @@ const navItems = [
   { href: "/reports", label: "Reports", icon: <Assessment /> },
   { href: "/vendors", label: "Vendors", icon: <Engineering /> },
   { href: "/vendors/payments", label: "Vendor Payments", icon: <Payments /> },
+  { href: "/stock", label: "Stock", icon: <Inventory2 /> },
   { href: "/categories", label: "Categories", icon: <Category /> },
   { href: "/admin/users", label: "Users & Roles", icon: <Group /> },
 ];
