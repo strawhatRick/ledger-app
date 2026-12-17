@@ -31,7 +31,7 @@ import {
   getOperation,
   runIdempotentOperation,
 } from "./async-operation-service";
-import { toHttpError } from "./http-errors";
+import { toHttpError, ValidationError } from "./http-errors";
 import {
   createPostingBatch,
   createPrismaLedgerRepository,
@@ -100,13 +100,18 @@ export type ApiAppDependencies = {
 
 async function runMutation<T>(
   req: Request,
-  tenantId: string,
+  tenantId: string | undefined,
   operationType: string,
   handler: () => Promise<T>,
   runOperation?: ApiAppDependencies["runOperation"],
 ) {
   const idempotencyKey = req.header("Idempotency-Key");
   if (!idempotencyKey || !runOperation) return handler();
+  if (!tenantId) {
+    throw new ValidationError(
+      "X-Tenant-Id is required when Idempotency-Key is provided",
+    );
+  }
   const result = await runOperation(
     { tenantId, operationType, idempotencyKey },
     handler,
@@ -221,7 +226,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock location service is unavailable" });
         return;
       }
-      res.json(await deps.createStockLocation(parseStockLocationBody(req.body)));
+      const input = parseStockLocationBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_LOCATION_CREATE",
+          () => deps.createStockLocation!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -252,7 +266,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock consumption service is unavailable" });
         return;
       }
-      res.json(await deps.consumeStock(parseStockConsumptionBody(req.body)));
+      const input = parseStockConsumptionBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_CONSUMPTION_CREATE",
+          () => deps.consumeStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -263,7 +286,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock transfer service is unavailable" });
         return;
       }
-      res.json(await deps.transferStock(parseStockTransferBody(req.body)));
+      const input = parseStockTransferBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_TRANSFER_CREATE",
+          () => deps.transferStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -274,7 +306,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock return service is unavailable" });
         return;
       }
-      res.json(await deps.returnStock(parseStockConsumptionBody(req.body)));
+      const input = parseStockConsumptionBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_RETURN_CREATE",
+          () => deps.returnStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -285,7 +326,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock wastage service is unavailable" });
         return;
       }
-      res.json(await deps.wasteStock(parseStockConsumptionBody(req.body)));
+      const input = parseStockConsumptionBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_WASTAGE_CREATE",
+          () => deps.wasteStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -296,7 +346,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock adjustment service is unavailable" });
         return;
       }
-      res.json(await deps.adjustStock(parseStockAdjustmentBody(req.body)));
+      const input = parseStockAdjustmentBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "STOCK_ADJUSTMENT_CREATE",
+          () => deps.adjustStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -347,7 +406,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Vendor invoice service is unavailable" });
         return;
       }
-      res.json(await deps.receiveVendorInvoice(parseVendorInvoiceBody(req.body)));
+      const input = parseVendorInvoiceBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          req.header("X-Tenant-Id"),
+          "VENDOR_INVOICE_CREATE",
+          () => deps.receiveVendorInvoice!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -406,8 +474,13 @@ export function createApp(deps: ApiAppDependencies) {
         return;
       }
 
-      const payment = await deps.createCustomerPayment(
-        parseCustomerPaymentBody(req.body),
+      const input = parseCustomerPaymentBody(req.body);
+      const payment = await runMutation(
+        req,
+        req.header("X-Tenant-Id"),
+        "CUSTOMER_PAYMENT_CREATE",
+        () => deps.createCustomerPayment!(input),
+        deps.runOperation,
       );
       res.json(payment);
     }),
