@@ -27,8 +27,39 @@ import { AppShell } from "../components/AppShell";
 import { MetricCard } from "../components/MetricCard";
 import { activity } from "../lib/mockData";
 import { steelStone } from "../theme/steelStoneTheme";
+import { downloadExport, getProfitLoss } from "../lib/api";
+import { useAppState } from "../state/AppState";
+import { useEffect } from "react";
 
 export default function DashboardPage() {
+  const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
+
+  useEffect(() => {
+    getProfitLoss(projectId)
+      .then(setProfitLoss)
+      .catch((error) => notify(error instanceof Error ? error.message : "Failed to load dashboard totals", "error"));
+  }, [notify, projectId, setProfitLoss]);
+
+  async function exportDashboard() {
+    try {
+      const blob = await runOperation("dashboard-export", () =>
+        downloadExport(`/projects/${projectId}/close-out.xlsx?tenantId=${encodeURIComponent(tenantId)}`, {
+          tenantId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `constructfin-${projectId}-close-out.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+      notify("Close-out report downloaded", "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Export failed", "error");
+    }
+  }
+
   return (
     <AppShell>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}>
@@ -41,8 +72,8 @@ export default function DashboardPage() {
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" startIcon={<Download />}>
-            Export
+          <Button variant="outlined" startIcon={<Download />} disabled={isOperationBusy("dashboard-export")} onClick={exportDashboard}>
+            {isOperationBusy("dashboard-export") ? "Exporting..." : "Export"}
           </Button>
           <Button variant="contained" startIcon={<RequestQuote />}>
             New Invoice
@@ -55,10 +86,10 @@ export default function DashboardPage() {
           <MetricCard label="Total Budget" value="$12.5M" helper="Fully Approved" icon={<AccountBalanceWallet color="primary" />} />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
-          <MetricCard label="Invoiced to Date" value="$4.2M" helper="33.6% of Budget" icon={<ReceiptLong color="primary" />} />
+          <MetricCard label="Invoiced to Date" value={profitLoss ? `$${profitLoss.income.toLocaleString()}` : "$4.2M"} helper={profitLoss ? "Live customer recovery" : "33.6% of Budget"} icon={<ReceiptLong color="primary" />} />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
-          <MetricCard label="Remaining Balance" value="$8.3M" helper="Excludes pending drafts" icon={<Savings color="primary" />} />
+          <MetricCard label="Remaining Balance" value={profitLoss ? `$${Math.max(0, 12_500_000 - profitLoss.expense).toLocaleString()}` : "$8.3M"} helper={profitLoss ? "Budget less live costs" : "Excludes pending drafts"} icon={<Savings color="primary" />} />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
           <Card sx={{ height: "100%" }}>

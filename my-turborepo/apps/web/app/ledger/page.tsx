@@ -23,9 +23,16 @@ import { MetricCard } from "../components/MetricCard";
 import { StatusChip } from "../components/StatusChip";
 import { ledgerRows } from "../lib/mockData";
 import { useAppState } from "../state/AppState";
+import { downloadExport, getProfitLoss } from "../lib/api";
+import { useEffect } from "react";
 
 export default function LedgerPage() {
-  const { entries } = useAppState();
+  const { entries, projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
+  useEffect(() => {
+    getProfitLoss(projectId)
+      .then(setProfitLoss)
+      .catch((error) => notify(error instanceof Error ? error.message : "Failed to load ledger totals", "error"));
+  }, [notify, projectId, setProfitLoss]);
   const liveRows = entries
     .filter((entry) => entry.status === "APPROVED")
     .map((entry) => ({
@@ -41,6 +48,26 @@ export default function LedgerPage() {
     }));
   const rows = [...liveRows, ...ledgerRows];
 
+  async function exportLedger() {
+    try {
+      const blob = await runOperation("ledger-export", () =>
+        downloadExport(`/projects/${projectId}/close-out.xlsx?tenantId=${encodeURIComponent(tenantId)}`, {
+          tenantId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `constructfin-${projectId}-ledger.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+      notify("Ledger export downloaded", "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Ledger export failed", "error");
+    }
+  }
+
   return (
     <AppShell>
       <Box sx={{ mt: 2, mb: 4 }}>
@@ -49,10 +76,10 @@ export default function LedgerPage() {
       </Box>
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 6 }}>
-          <MetricCard label="Total Approved Expenses" value="$1,452,890.00" helper="Across 142 entries" icon={<TrendingDown color="error" />} />
+          <MetricCard label="Total Approved Expenses" value={profitLoss ? `$${profitLoss.expense.toLocaleString()}` : "$1,452,890.00"} helper="Live accounting totals" icon={<TrendingDown color="error" />} />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
-          <MetricCard label="Total Approved Income" value="$2,100,000.00" helper="Across 12 draws" icon={<TrendingUp color="primary" />} />
+          <MetricCard label="Total Approved Income" value={profitLoss ? `$${profitLoss.income.toLocaleString()}` : "$2,100,000.00"} helper="Live accounting totals" icon={<TrendingUp color="primary" />} />
         </Grid>
       </Grid>
       <Card sx={{ mt: 3 }}>
@@ -64,7 +91,9 @@ export default function LedgerPage() {
               </TextField>
               <IconButton><FilterList /></IconButton>
             </Stack>
-            <Button variant="outlined" startIcon={<Download />}>Export to Excel</Button>
+            <Button variant="outlined" startIcon={<Download />} disabled={isOperationBusy("ledger-export")} onClick={exportLedger}>
+              {isOperationBusy("ledger-export") ? "Exporting..." : "Export to Excel"}
+            </Button>
           </Stack>
           <Box sx={{ overflowX: "auto" }}>
             <Table sx={{ minWidth: 900 }}>

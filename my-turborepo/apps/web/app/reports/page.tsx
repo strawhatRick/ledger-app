@@ -20,8 +20,9 @@ import {
 import { AppShell } from "../components/AppShell";
 import { MetricCard } from "../components/MetricCard";
 import { StatusChip } from "../components/StatusChip";
-import { closeOutUrl, getProfitLoss } from "../lib/api";
+import { downloadExport, getProfitLoss } from "../lib/api";
 import { useAppState } from "../state/AppState";
+import { useEffect, useState } from "react";
 
 const breakdown: Array<[string, string, string, string, string, string]> = [
   ["01-000", "General Conditions", "$150,000", "$142,500", "+$7,500", "Under"],
@@ -40,7 +41,26 @@ const vendorSpend: Array<[string, string, number]> = [
 ];
 
 export default function ReportsPage() {
-  const { projectId, profitLoss, setProfitLoss, notify } = useAppState();
+  const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    getProfitLoss(projectId)
+      .then((result) => {
+        if (active) setProfitLoss(result);
+      })
+      .catch((error) => {
+        if (active) notify(error instanceof Error ? error.message : "Failed to load P&L", "error");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [notify, projectId, setProfitLoss]);
 
   async function refresh() {
     try {
@@ -48,6 +68,26 @@ export default function ReportsPage() {
       notify("P&L refreshed from backend", "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Failed to refresh P&L", "error");
+    }
+  }
+
+  async function exportFile(path: string, filename: string, operationKey: string) {
+    try {
+      const blob = await runOperation(operationKey, () =>
+        downloadExport(`${path}?tenantId=${encodeURIComponent(tenantId)}`, {
+          tenantId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      notify(`${filename} downloaded`, "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Export failed", "error");
     }
   }
 
@@ -60,11 +100,25 @@ export default function ReportsPage() {
         </Box>
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={refresh}>Refresh P&L</Button>
-          <Button variant="contained" startIcon={<Download />} href={closeOutUrl(projectId)} target="_blank">
-            Export Close-out Report
+          <Button
+            variant="contained"
+            startIcon={<Download />}
+            disabled={isOperationBusy("close-out-export")}
+            onClick={() => exportFile(`/projects/${projectId}/close-out.xlsx`, `constructfin-${projectId}-close-out.xlsx`, "close-out-export")}
+          >
+            {isOperationBusy("close-out-export") ? "Exporting..." : "Export Close-out Report"}
+          </Button>
+          <Button
+            variant="outlined"
+            disabled={isOperationBusy("tally-export")}
+            onClick={() => exportFile(`/projects/${projectId}/tally.xml`, `constructfin-${projectId}-tally.xml`, "tally-export")}
+          >
+            {isOperationBusy("tally-export") ? "Exporting..." : "Export to Tally"}
           </Button>
         </Stack>
       </Stack>
+
+      {loading ? <LinearProgress sx={{ mb: 2 }} /> : null}
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, md: 4 }}>
