@@ -6,3 +6,4 @@ export * from "./domain/types";
 export * from "./domain/errors";
 export * from "./domain/customer-payments";
 export * from "./domain/vendor-payments";
+export * from "./domain/stock";

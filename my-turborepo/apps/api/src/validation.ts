@@ -318,3 +318,101 @@ export function parseVendorPaymentBody(body: unknown): VendorPaymentRequest {
     reference: asOptionalString(parsedBody.reference),
   };
 }
+
+export type StockItemRequest = {
+  tenantId: string;
+  sku: string;
+  name: string;
+  unitOfMeasure: string;
+};
+
+export function parseStockItemBody(body: unknown): StockItemRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    tenantId: asRequiredString(parsedBody.tenantId, "tenantId"),
+    sku: asRequiredString(parsedBody.sku, "sku"),
+    name: asRequiredString(parsedBody.name, "name"),
+    unitOfMeasure: asRequiredString(parsedBody.unitOfMeasure, "unitOfMeasure"),
+  };
+}
+
+export type StockLocationRequest = {
+  projectId: string;
+  name: string;
+};
+
+export function parseStockLocationBody(body: unknown): StockLocationRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    name: asRequiredString(parsedBody.name, "name"),
+  };
+}
+
+function asQuantityString(value: unknown, field: string): string {
+  if (
+    !(
+      (typeof value === "string" && /^\d+(\.\d{1,3})?$/.test(value)) ||
+      (typeof value === "number" && Number.isFinite(value) && value > 0)
+    )
+  ) {
+    throw new ValidationError(`${field} must be a positive quantity`);
+  }
+  return String(value);
+}
+
+export type StockReceiptRequest = {
+  tenantId: string;
+  projectId: string;
+  stockItemId: string;
+  locationId: string;
+  consignmentId: string | null;
+  receivedAt: Date;
+  quantity: string;
+  unitCost: string;
+  reference: string | null;
+};
+
+export function parseStockReceiptBody(body: unknown): StockReceiptRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    tenantId: asRequiredString(parsedBody.tenantId, "tenantId"),
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    stockItemId: asRequiredString(parsedBody.stockItemId, "stockItemId"),
+    locationId: asRequiredString(parsedBody.locationId, "locationId"),
+    consignmentId: asOptionalString(parsedBody.consignmentId),
+    receivedAt: parsedBody.receivedAt
+      ? asDate(parsedBody.receivedAt, "receivedAt")
+      : new Date(),
+    quantity: asQuantityString(parsedBody.quantity, "quantity"),
+    unitCost: asMoneyString(parsedBody.unitCost, "unitCost", true),
+    reference: asOptionalString(parsedBody.reference),
+  };
+}
+
+export type StockConsumptionRequest = {
+  projectId: string;
+  stockItemId: string;
+  locationId: string;
+  occurredAt: Date;
+  quantity: string;
+  approvedBy: string;
+  reference: string | null;
+};
+
+export function parseStockConsumptionBody(
+  body: unknown,
+): StockConsumptionRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    stockItemId: asRequiredString(parsedBody.stockItemId, "stockItemId"),
+    locationId: asRequiredString(parsedBody.locationId, "locationId"),
+    occurredAt: parsedBody.occurredAt
+      ? asDate(parsedBody.occurredAt, "occurredAt")
+      : new Date(),
+    quantity: asQuantityString(parsedBody.quantity, "quantity"),
+    approvedBy: asRequiredString(parsedBody.approvedBy, "approvedBy"),
+    reference: asOptionalString(parsedBody.reference),
+  };
+}

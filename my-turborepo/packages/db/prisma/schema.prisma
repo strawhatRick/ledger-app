@@ -487,36 +487,52 @@ model StockLocation {
 }
 
 model StockReceiptLayer {
-  id                String             @id @default(cuid())
+  id                String                    @id @default(cuid())
   stockItemId       String
   locationId        String
   consignmentId     String?
   receivedAt        DateTime
-  quantityReceived  Decimal            @db.Decimal(18, 3)
-  quantityRemaining Decimal            @db.Decimal(18, 3)
-  unitCost          Decimal            @db.Decimal(18, 2)
-  stockItem         StockItem          @relation(fields: [stockItemId], references: [id])
-  location          StockLocation      @relation(fields: [locationId], references: [id])
-  consignment       VendorConsignment? @relation(fields: [consignmentId], references: [id])
+  quantityReceived  Decimal                   @db.Decimal(18, 3)
+  quantityRemaining Decimal                   @db.Decimal(18, 3)
+  unitCost          Decimal                   @db.Decimal(18, 2)
+  stockItem         StockItem                 @relation(fields: [stockItemId], references: [id])
+  location          StockLocation             @relation(fields: [locationId], references: [id])
+  consignment       VendorConsignment?        @relation(fields: [consignmentId], references: [id])
+  allocations       StockMovementAllocation[]
 
   @@index([stockItemId, locationId, receivedAt])
 }
 
 model StockMovement {
-  id          String            @id @default(cuid())
+  id          String                    @id @default(cuid())
   projectId   String
   stockItemId String
   locationId  String
   type        StockMovementType
-  quantity    Decimal           @db.Decimal(18, 3)
+  quantity    Decimal                   @db.Decimal(18, 3)
+  totalCost   Decimal                   @db.Decimal(18, 2)
   occurredAt  DateTime
   approvedBy  String?
   reference   String?
-  project     Project           @relation(fields: [projectId], references: [id])
-  stockItem   StockItem         @relation(fields: [stockItemId], references: [id])
-  location    StockLocation     @relation(fields: [locationId], references: [id])
+  project     Project                   @relation(fields: [projectId], references: [id])
+  stockItem   StockItem                 @relation(fields: [stockItemId], references: [id])
+  location    StockLocation             @relation(fields: [locationId], references: [id])
+  allocations StockMovementAllocation[]
 
   @@index([projectId, stockItemId, occurredAt])
+}
+
+model StockMovementAllocation {
+  id         String            @id @default(cuid())
+  movementId String
+  layerId    String
+  quantity   Decimal           @db.Decimal(18, 3)
+  unitCost   Decimal           @db.Decimal(18, 2)
+  movement   StockMovement     @relation(fields: [movementId], references: [id])
+  layer      StockReceiptLayer @relation(fields: [layerId], references: [id])
+
+  @@unique([movementId, layerId])
+  @@index([layerId])
 }
 
 model AsyncOperation {

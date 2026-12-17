@@ -16,6 +16,13 @@ import {
   getVendorBalance,
   receiveVendorInvoice,
 } from "./vendor-payment-service";
+import {
+  consumeStock,
+  createStockItem,
+  createStockLocation,
+  getStockBalance,
+  receiveStock,
+} from "./stock-service";
 import { toHttpError } from "./http-errors";
 import {
   createPostingBatch,
@@ -33,6 +40,10 @@ import {
   parseVendorConsignmentBody,
   parseVendorInvoiceBody,
   parseVendorPaymentBody,
+  parseStockConsumptionBody,
+  parseStockItemBody,
+  parseStockLocationBody,
+  parseStockReceiptBody,
 } from "./validation";
 import type { CustomerPaymentRequest } from "./validation";
 
@@ -61,6 +72,11 @@ export type ApiAppDependencies = {
   receiveVendorInvoice?: (input: ReturnType<typeof parseVendorInvoiceBody>) => Promise<unknown>;
   createVendorPayment?: (input: ReturnType<typeof parseVendorPaymentBody>) => Promise<unknown>;
   getVendorBalance?: (tenantId: string, projectId: string, vendorId: string) => Promise<unknown>;
+  createStockItem?: (input: ReturnType<typeof parseStockItemBody>) => Promise<unknown>;
+  createStockLocation?: (input: ReturnType<typeof parseStockLocationBody>) => Promise<unknown>;
+  receiveStock?: (input: ReturnType<typeof parseStockReceiptBody>) => Promise<unknown>;
+  consumeStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
+  getStockBalance?: (projectId: string, stockItemId: string, locationId: string) => Promise<unknown>;
 };
 
 export function createApp(deps: ApiAppDependencies) {
@@ -116,6 +132,70 @@ export function createApp(deps: ApiAppDependencies) {
       const projectId = parseProjectId(req.params);
       const result = await deps.profitLoss.compute(projectId);
       res.json(result);
+    }),
+  );
+
+  app.post(
+    "/stock/items",
+    asyncHandler(async (req, res) => {
+      if (!deps.createStockItem) {
+        res.status(501).json({ error: "Stock item service is unavailable" });
+        return;
+      }
+      res.json(await deps.createStockItem(parseStockItemBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/locations",
+    asyncHandler(async (req, res) => {
+      if (!deps.createStockLocation) {
+        res.status(501).json({ error: "Stock location service is unavailable" });
+        return;
+      }
+      res.json(await deps.createStockLocation(parseStockLocationBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/receipts",
+    asyncHandler(async (req, res) => {
+      if (!deps.receiveStock) {
+        res.status(501).json({ error: "Stock receipt service is unavailable" });
+        return;
+      }
+      res.json(await deps.receiveStock(parseStockReceiptBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/consumptions",
+    asyncHandler(async (req, res) => {
+      if (!deps.consumeStock) {
+        res.status(501).json({ error: "Stock consumption service is unavailable" });
+        return;
+      }
+      res.json(await deps.consumeStock(parseStockConsumptionBody(req.body)));
+    }),
+  );
+
+  app.get(
+    "/projects/:projectId/stock/:stockItemId/locations/:locationId/balance",
+    asyncHandler(async (req, res) => {
+      if (!deps.getStockBalance) {
+        res.status(501).json({ error: "Stock balance service is unavailable" });
+        return;
+      }
+      const { projectId, stockItemId, locationId } = req.params;
+      if (
+        typeof projectId !== "string" ||
+        typeof stockItemId !== "string" ||
+        typeof locationId !== "string"
+      ) {
+        res.status(400).json({ error: "projectId, stockItemId, and locationId are required" });
+        return;
+      }
+      res.json(await deps.getStockBalance(projectId, stockItemId, locationId));
     }),
   );
 
@@ -273,5 +353,11 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     createVendorPayment: (input) => createVendorPayment(prisma, input),
     getVendorBalance: (tenantId, projectId, vendorId) =>
       getVendorBalance(prisma, tenantId, projectId, vendorId),
+    createStockItem: (input) => createStockItem(prisma, input),
+    createStockLocation: (input) => createStockLocation(prisma, input),
+    receiveStock: (input) => receiveStock(prisma, input),
+    consumeStock: (input) => consumeStock(prisma, input),
+    getStockBalance: (projectId, stockItemId, locationId) =>
+      getStockBalance(prisma, projectId, stockItemId, locationId),
   });
 }
