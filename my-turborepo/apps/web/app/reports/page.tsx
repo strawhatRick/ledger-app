@@ -23,6 +23,7 @@ import { StatusChip } from "../components/StatusChip";
 import { downloadExport, getProfitLoss } from "../lib/api";
 import { useAppState } from "../state/AppState";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 const breakdown: Array<[string, string, string, string, string, string]> = [
   ["01-000", "General Conditions", "$150,000", "$142,500", "+$7,500", "Under"],
@@ -184,7 +185,7 @@ export default function ReportsPage() {
                   </Box>
                 ))}
               </Stack>
-              <Button fullWidth sx={{ mt: 6 }}>View Full Vendor Ledger</Button>
+              <Button component={Link} href="/vendors" fullWidth sx={{ mt: 6 }}>View Full Vendor Ledger</Button>
             </CardContent>
           </Card>
         </Grid>

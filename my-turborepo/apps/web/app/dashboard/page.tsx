@@ -30,6 +30,7 @@ import { steelStone } from "../theme/steelStoneTheme";
 import { downloadExport, getProfitLoss } from "../lib/api";
 import { useAppState } from "../state/AppState";
 import { useEffect } from "react";
+import Link from "next/link";
 
 export default function DashboardPage() {
   const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
@@ -75,7 +76,7 @@ export default function DashboardPage() {
           <Button variant="outlined" startIcon={<Download />} disabled={isOperationBusy("dashboard-export")} onClick={exportDashboard}>
             {isOperationBusy("dashboard-export") ? "Exporting..." : "Export"}
           </Button>
-          <Button variant="contained" startIcon={<RequestQuote />}>
+          <Button component={Link} href="/entries/new" variant="contained" startIcon={<RequestQuote />}>
             New Invoice
           </Button>
         </Stack>
@@ -165,7 +166,7 @@ export default function DashboardPage() {
             <CardContent sx={{ p: 0 }}>
               <Stack direction="row" sx={{ p: 3, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
                 <Typography variant="h2">Recent Activity</Typography>
-                <Button size="small">View All</Button>
+                <Button component={Link} href="/approvals" size="small">View All</Button>
               </Stack>
               <List>
                 {activity.map((item) => (

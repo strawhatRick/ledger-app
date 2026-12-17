@@ -111,7 +111,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </List>
       <Divider />
       <List sx={{ px: 1.5, py: 2 }}>
-        <ListItemButton sx={{ borderRadius: 2 }}>
+        <ListItemButton component={Link} href="/settings" sx={{ borderRadius: 2 }}>
           <ListItemIcon sx={{ minWidth: 40 }}>
             <Settings />
           </ListItemIcon>

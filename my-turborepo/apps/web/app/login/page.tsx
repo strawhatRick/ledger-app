@@ -58,7 +58,7 @@ export default function LoginPage() {
               <TextField label="Email Address" type="email" required fullWidth />
               <TextField label="Password" type="password" required fullWidth />
               <Box sx={{ textAlign: "right" }}>
-                <Link href="#" underline="hover">
+                <Link href="mailto:support@constructfin.example?subject=Password%20reset" underline="hover">
                   Forgot password?
                 </Link>
               </Box>
@@ -74,7 +74,7 @@ export default function LoginPage() {
               </Button>
               <Typography sx={{ textAlign: "center" }}>
                 Need an account?{" "}
-                <Link href="#" underline="hover">
+                <Link href="mailto:support@constructfin.example?subject=Request%20access" underline="hover">
                   Request access
                 </Link>
               </Typography>
@@ -92,7 +92,7 @@ export default function LoginPage() {
         </Typography>
         <Stack direction="row" spacing={3} sx={{ flexWrap: "wrap" }}>
           {["Privacy Policy", "Terms of Service", "Security", "Help Center"].map((item) => (
-            <Link key={item} href="#" underline="hover" color="text.secondary">
+            <Link key={item} href="mailto:support@constructfin.example" underline="hover" color="text.secondary">
               {item}
             </Link>
           ))}
