@@ -27,7 +27,10 @@ import {
   transferStock,
   wasteStock,
 } from "./stock-service";
-import { getOperation } from "./async-operation-service";
+import {
+  getOperation,
+  runIdempotentOperation,
+} from "./async-operation-service";
 import { toHttpError } from "./http-errors";
 import {
   createPostingBatch,
@@ -89,7 +92,27 @@ export type ApiAppDependencies = {
   wasteStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
   adjustStock?: (input: ReturnType<typeof parseStockAdjustmentBody>) => Promise<unknown>;
   getOperation?: (id: string) => Promise<unknown>;
+  runOperation?: <T>(
+    input: { tenantId: string; operationType: string; idempotencyKey: string },
+    handler: (operationId: string) => Promise<T>,
+  ) => Promise<{ result: T }>;
 };
+
+async function runMutation<T>(
+  req: Request,
+  tenantId: string,
+  operationType: string,
+  handler: () => Promise<T>,
+  runOperation?: ApiAppDependencies["runOperation"],
+) {
+  const idempotencyKey = req.header("Idempotency-Key");
+  if (!idempotencyKey || !runOperation) return handler();
+  const result = await runOperation(
+    { tenantId, operationType, idempotencyKey },
+    handler,
+  );
+  return result.result;
+}
 
 export function createApp(deps: ApiAppDependencies) {
   const app = express();
@@ -97,7 +120,10 @@ export function createApp(deps: ApiAppDependencies) {
   app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Idempotency-Key",
+    );
 
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -175,7 +201,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock item service is unavailable" });
         return;
       }
-      res.json(await deps.createStockItem(parseStockItemBody(req.body)));
+      const input = parseStockItemBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          input.tenantId,
+          "STOCK_ITEM_CREATE",
+          () => deps.createStockItem!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -197,7 +232,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Stock receipt service is unavailable" });
         return;
       }
-      res.json(await deps.receiveStock(parseStockReceiptBody(req.body)));
+      const input = parseStockReceiptBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          input.tenantId,
+          "STOCK_RECEIPT_CREATE",
+          () => deps.receiveStock!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -283,7 +327,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Vendor consignment service is unavailable" });
         return;
       }
-      res.json(await deps.createVendorConsignment(parseVendorConsignmentBody(req.body)));
+      const input = parseVendorConsignmentBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          input.tenantId,
+          "VENDOR_CONSIGNMENT_CREATE",
+          () => deps.createVendorConsignment!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -305,7 +358,16 @@ export function createApp(deps: ApiAppDependencies) {
         res.status(501).json({ error: "Vendor payment service is unavailable" });
         return;
       }
-      res.json(await deps.createVendorPayment(parseVendorPaymentBody(req.body)));
+      const input = parseVendorPaymentBody(req.body);
+      res.json(
+        await runMutation(
+          req,
+          input.tenantId,
+          "VENDOR_PAYMENT_CREATE",
+          () => deps.createVendorPayment!(input),
+          deps.runOperation,
+        ),
+      );
     }),
   );
 
@@ -441,5 +503,7 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     wasteStock: (input) => wasteStock(prisma, input),
     adjustStock: (input) => adjustStock(prisma, input),
     getOperation: (id) => getOperation(prisma, id),
+    runOperation: (input, handler) =>
+      runIdempotentOperation(prisma, input, handler),
   });
 }
