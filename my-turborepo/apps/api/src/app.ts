@@ -130,7 +130,7 @@ export function createApp(deps: ApiAppDependencies) {
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Idempotency-Key",
+      "Content-Type, Idempotency-Key, X-Tenant-Id",
     );
 
     if (req.method === "OPTIONS") {
