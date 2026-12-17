@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts",
+    "seed:dev": "tsx src/dev-seed.ts",
     "build": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit -p tsconfig.json",
