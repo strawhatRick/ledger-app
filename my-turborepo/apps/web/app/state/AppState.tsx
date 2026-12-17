@@ -30,6 +30,8 @@ type AppStateValue = {
   setProfitLoss: (value: ProfitLossResult | null) => void;
   setPostingBatchId: (value: string) => void;
   notify: (message: string, severity?: Toast["severity"]) => void;
+  isOperationBusy: (key: string) => boolean;
+  runOperation: <T>(key: string, operation: () => Promise<T>) => Promise<T>;
 };
 
 const AppStateContext = createContext<AppStateValue | null>(null);
@@ -44,6 +46,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [profitLoss, setProfitLoss] = useState<ProfitLossResult | null>(null);
   const [postingBatchId, setPostingBatchId] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
+  const [busyOperations, setBusyOperations] = useState<Record<string, boolean>>({});
 
   const value = useMemo<AppStateValue>(() => {
     const tenant = tenants.find((item) => item.id === tenantId) ?? tenants[0];
@@ -97,6 +100,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setProfitLoss,
       setPostingBatchId,
       notify: (message, severity = "info") => setToast({ message, severity }),
+      isOperationBusy: (key) => Boolean(busyOperations[key]),
+      runOperation: async (key, operation) => {
+        if (busyOperations[key]) {
+          throw new Error("This operation is already in progress");
+        }
+        setBusyOperations((current) => ({ ...current, [key]: true }));
+        try {
+          return await operation();
+        } finally {
+          setBusyOperations((current) => {
+            const next = { ...current };
+            delete next[key];
+            return next;
+          });
+        }
+      },
     };
   }, [
     approvals,
@@ -107,6 +126,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     projectId,
     signedIn,
     tenantId,
+    busyOperations,
   ]);
 
   return (

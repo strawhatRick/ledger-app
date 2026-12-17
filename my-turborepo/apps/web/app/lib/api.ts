@@ -1,4 +1,9 @@
-import type { CostType, EntryType, ProfitLossResult, StagingEntry } from "./types";
+import type {
+  CostType,
+  EntryType,
+  ProfitLossResult,
+  StagingEntry,
+} from "./types";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
@@ -7,11 +12,18 @@ async function requestJson<T>(
   path: string,
   method: "GET" | "POST",
   body?: unknown,
+  options?: { idempotencyKey?: string; tenantId?: string },
 ): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (options?.idempotencyKey) {
+    headers["Idempotency-Key"] = options.idempotencyKey;
+  }
+  if (options?.tenantId) headers["X-Tenant-Id"] = options.tenantId;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   const text = await response.text();
@@ -26,6 +38,140 @@ async function requestJson<T>(
   }
 
   return payload as T;
+}
+
+export type RequestOptions = {
+  idempotencyKey?: string;
+  tenantId?: string;
+};
+
+export type CustomerAgreementBalance = {
+  agreementId: string;
+  totalContractValue: number;
+  totalReceived: number;
+  pendingGstLiability: number;
+  pendingGstInvoiceCount: number;
+  milestones: Array<{
+    milestoneId: string;
+    milestoneKey: string;
+    title: string;
+    constructionStage: string;
+    dueDate: string;
+    baseAmount: number;
+    paidBase: number;
+    baseOutstanding: number;
+    gstRecorded: number;
+    status: string;
+  }>;
+};
+
+export type CustomerPaymentResult = {
+  paymentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  status: "GENERATED" | "GST_LIABILITY_PENDING";
+  gstLiabilityPending: boolean;
+  pendingGstLiability: number;
+  totalAllocated: number;
+  remainingPayment: number;
+};
+
+export async function getCustomerAgreementBalance(agreementId: string) {
+  return requestJson<CustomerAgreementBalance>(
+    `/customer-agreements/${encodeURIComponent(agreementId)}/balance`,
+    "GET",
+  );
+}
+
+export async function createCustomerPayment(
+  input: {
+    agreementId: string;
+    amount: string | number;
+    receivedAt?: string;
+    reference?: string;
+    manualAllocations?: Array<{ milestoneId: string; amount: string | number }>;
+    overrideReason?: string;
+  },
+  options?: RequestOptions,
+) {
+  return requestJson<CustomerPaymentResult>(
+    "/customer-payments",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function createVendorPayment(
+  input: {
+    tenantId: string;
+    projectId: string;
+    vendorId: string;
+    amount: string | number;
+    paidAt?: string;
+    reference?: string;
+  },
+  options?: RequestOptions,
+) {
+  return requestJson<{ paymentId: string; totalAllocated: number }>(
+    "/vendor-payments",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function createStockReceipt(
+  input: {
+    tenantId: string;
+    projectId: string;
+    stockItemId: string;
+    locationId: string;
+    consignmentId?: string;
+    quantity: string | number;
+    unitCost: string | number;
+    receivedAt?: string;
+    reference?: string;
+  },
+  options?: RequestOptions,
+) {
+  return requestJson<{ layer: { id: string }; movement: { id: string } }>(
+    "/stock/receipts",
+    "POST",
+    input,
+    options,
+  );
+}
+
+export async function getStockBalance(
+  projectId: string,
+  stockItemId: string,
+  locationId: string,
+) {
+  return requestJson<{
+    quantity: number;
+    layers: Array<{
+      id: string;
+      receivedAt: string;
+      quantityRemaining: number;
+      unitCost: number;
+    }>;
+  }>(
+    `/projects/${encodeURIComponent(projectId)}/stock/${encodeURIComponent(stockItemId)}/locations/${encodeURIComponent(locationId)}/balance`,
+    "GET",
+  );
+}
+
+export async function downloadExport(
+  path: string,
+  options?: RequestOptions,
+): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  if (options?.tenantId) headers["X-Tenant-Id"] = options.tenantId;
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  if (!response.ok) throw new Error(`Export failed (${response.status})`);
+  return response.blob();
 }
 
 export type CreateEntryInput = {
@@ -70,4 +216,8 @@ export async function getProfitLoss(projectId: string) {
 
 export function closeOutUrl(projectId: string) {
   return `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/close-out.xlsx`;
+}
+
+export function tallyExportUrl(projectId: string) {
+  return `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/tally.xml`;
 }
