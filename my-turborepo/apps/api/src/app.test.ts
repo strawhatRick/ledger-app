@@ -196,6 +196,47 @@ test("staging to approval workflow updates profit-loss", async (t) => {
   });
 });
 
+test("customer GST declaration endpoint passes the immutable declaration payload", async (t) => {
+  let received: unknown;
+  const deps = {
+    ...makeDeps(),
+    createGstDeclaration: async (input: {
+      agreementId: string;
+      method: string;
+      attachmentId?: string | null;
+      confirmedAt: Date;
+    }) => {
+      received = input;
+      return { id: "declaration-1", ...input, immutable: true };
+    },
+  };
+
+  await withServer(t, deps, async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/customer-agreements/agreement-1/gst-declaration`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Tenant-Id": "tenant-1",
+        },
+        body: JSON.stringify({
+          method: "SIGNED_CUSTOMER_DECLARATION",
+          attachmentId: "attachment-1",
+          confirmedAt: "2026-12-17T10:00:00.000Z",
+        }),
+      },
+    );
+    const payload = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(payload.immutable, true);
+    assert.equal((received as { agreementId: string }).agreementId, "agreement-1");
+    assert.equal((received as { tenantId: string }).tenantId, "tenant-1");
+    assert.equal((received as { attachmentId: string }).attachmentId, "attachment-1");
+  });
+});
+
 test("approve rejects posting batch from another project", async (t) => {
   await withServer(t, makeDeps(), async (baseUrl) => {
     const created = await postJson(baseUrl, "/staging", {

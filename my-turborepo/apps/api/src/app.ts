@@ -8,6 +8,7 @@ import { PrismaClient } from "@prisma/client";
 import { createCloseOutWorkbook } from "./close-out-report";
 import {
   createCustomerPayment,
+  createGstDeclaration,
   getCustomerAgreementBalance,
 } from "./customer-payment-service";
 import {
@@ -45,6 +46,7 @@ import {
   parseCreatePostingBatchBody,
   parseCreateStagingPayload,
   parseCustomerPaymentBody,
+  parseGstDeclarationBody,
   parseEntryId,
   parseProjectId,
   parseVendorConsignmentBody,
@@ -79,6 +81,13 @@ export type ApiAppDependencies = {
     projectId: string,
   ) => Promise<CloseOutLedgerEntry[]>;
   createCustomerPayment?: (input: CustomerPaymentRequest) => Promise<unknown>;
+  createGstDeclaration?: (input: {
+    agreementId: string;
+    tenantId?: string | null;
+    method: string;
+    attachmentId?: string | null;
+    confirmedAt: Date;
+  }) => Promise<unknown>;
   getCustomerAgreementBalance?: (agreementId: string) => Promise<unknown>;
   createVendorConsignment?: (input: ReturnType<typeof parseVendorConsignmentBody>) => Promise<unknown>;
   receiveVendorInvoice?: (input: ReturnType<typeof parseVendorInvoiceBody>) => Promise<unknown>;
@@ -470,6 +479,32 @@ export function createApp(deps: ApiAppDependencies) {
   );
 
   app.post(
+    "/customer-agreements/:agreementId/gst-declaration",
+    asyncHandler(async (req, res) => {
+      if (!deps.createGstDeclaration) {
+        res.status(501).json({ error: "GST declaration service is unavailable" });
+        return;
+      }
+      const agreementId = req.params.agreementId;
+      if (typeof agreementId !== "string" || agreementId.trim().length === 0) {
+        res.status(400).json({ error: "agreementId is required" });
+        return;
+      }
+      const input = parseGstDeclarationBody(req.body);
+      const tenantId = req.header("X-Tenant-Id");
+      res.json(
+        await runMutation(
+          req,
+          tenantId,
+          "GST_DECLARATION_CREATE",
+          () => deps.createGstDeclaration!({ agreementId, tenantId, ...input }),
+          deps.runOperation,
+        ),
+      );
+    }),
+  );
+
+  app.post(
     "/customer-payments",
     asyncHandler(async (req, res) => {
       if (!deps.createCustomerPayment) {
@@ -612,6 +647,7 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     getProjectAccountingPostings: (projectId) =>
       getProjectAccountingPostings(prisma, projectId),
     createCustomerPayment: (input) => createCustomerPayment(prisma, input),
+    createGstDeclaration: (input) => createGstDeclaration(prisma, input),
     getCustomerAgreementBalance: (agreementId) =>
       getCustomerAgreementBalance(prisma, agreementId),
     createVendorConsignment: (input) => createVendorConsignment(prisma, input),

@@ -40,6 +40,26 @@ export type CreateVendorPaymentInput = {
   reference?: string | null;
 };
 
+function moneyCents(value: string): number {
+  const [whole, fraction = ""] = value.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+export function validateVendorInvoiceAmounts(input: ReceiveVendorInvoiceInput) {
+  const taxableBase = moneyCents(input.taxableBase);
+  const cgst = moneyCents(input.cgstAmount);
+  const sgst = moneyCents(input.sgstAmount);
+  const igst = moneyCents(input.igstAmount);
+  const total = moneyCents(input.totalAmount);
+
+  if (input.taxTreatment === "GST_NOT_APPLICABLE" && cgst + sgst + igst !== 0) {
+    throw new Error("GST_NOT_APPLICABLE invoices must have zero tax components");
+  }
+  if (total !== taxableBase + cgst + sgst + igst) {
+    throw new Error("Vendor invoice total must equal taxable base plus GST components");
+  }
+}
+
 function decimalToNumber(value: Prisma.Decimal): number {
   return Number(value.toString());
 }
@@ -65,6 +85,7 @@ export async function receiveVendorInvoice(
   input: ReceiveVendorInvoiceInput,
 ) {
   return prisma.$transaction(async (tx) => {
+    validateVendorInvoiceAmounts(input);
     const consignment = await tx.vendorConsignment.findUnique({
       where: { id: input.consignmentId },
       include: { invoice: true },

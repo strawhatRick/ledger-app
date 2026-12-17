@@ -17,6 +17,14 @@ export type CreateCustomerPaymentInput = {
   overrideReason?: string;
 };
 
+export type CreateGstDeclarationInput = {
+  agreementId: string;
+  tenantId?: string | null;
+  method: string;
+  attachmentId?: string | null;
+  confirmedAt: Date;
+};
+
 function financialYear(date: Date): string {
   const year = date.getUTCFullYear();
   const startYear = date.getUTCMonth() >= 3 ? year : year - 1;
@@ -29,6 +37,51 @@ function gstPeriod(date: Date): string {
 
 function decimalToNumber(value: Prisma.Decimal): number {
   return Number(value.toString());
+}
+
+export async function createGstDeclaration(
+  prisma: PrismaClient,
+  input: CreateGstDeclarationInput,
+) {
+  return prisma.$transaction(async (tx) => {
+    const agreement = await tx.customerAgreement.findUnique({
+      where: { id: input.agreementId },
+      include: { gstDeclaration: true },
+    });
+
+    if (!agreement) {
+      throw new Error(`Customer agreement not found: ${input.agreementId}`);
+    }
+    if (input.tenantId && input.tenantId !== agreement.tenantId) {
+      throw new Error("Customer agreement does not belong to the requested tenant");
+    }
+    if (agreement.gstDeclaration) {
+      throw new Error("GST declaration is immutable and already exists");
+    }
+
+    if (input.attachmentId) {
+      const attachment = await tx.attachment.findUnique({
+        where: { id: input.attachmentId },
+      });
+      if (
+        !attachment ||
+        attachment.tenantId !== agreement.tenantId ||
+        attachment.entityId !== agreement.id
+      ) {
+        throw new Error("GST declaration attachment does not belong to this agreement");
+      }
+    }
+
+    return tx.gstDeclaration.create({
+      data: {
+        agreementId: agreement.id,
+        confirmedAt: input.confirmedAt,
+        method: input.method,
+        attachmentId: input.attachmentId ?? undefined,
+        immutable: true,
+      },
+    });
+  });
 }
 
 export async function createCustomerPayment(

@@ -142,6 +142,23 @@ export type CustomerPaymentRequest = {
   overrideReason?: string;
 };
 
+export type GstDeclarationRequest = {
+  method: string;
+  attachmentId: string | null;
+  confirmedAt: Date;
+};
+
+export function parseGstDeclarationBody(body: unknown): GstDeclarationRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    method: asRequiredString(parsedBody.method, "method"),
+    attachmentId: asOptionalString(parsedBody.attachmentId),
+    confirmedAt: parsedBody.confirmedAt
+      ? asDate(parsedBody.confirmedAt, "confirmedAt")
+      : new Date(),
+  };
+}
+
 export function parseCustomerPaymentBody(body: unknown): CustomerPaymentRequest {
   const parsedBody = asRecord(body, "body");
   const amount = parsedBody.amount;
