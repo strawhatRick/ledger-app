@@ -394,18 +394,19 @@ model CustomerInvoiceLine {
 }
 
 model VendorConsignment {
-  id          String                    @id @default(cuid())
-  tenantId    String
-  projectId   String
-  vendorId    String
-  reference   String
-  receivedAt  DateTime
-  status      ConsignmentStatus         @default(RECEIVED)
-  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
-  project     Project                   @relation(fields: [projectId], references: [id])
-  invoice     VendorInvoice?
-  payments    VendorPaymentAllocation[]
-  stockLayers StockReceiptLayer[]
+  id              String                    @id @default(cuid())
+  tenantId        String
+  projectId       String
+  vendorId        String
+  reference       String
+  receivedAt      DateTime
+  liabilityAmount Decimal                   @db.Decimal(18, 2)
+  status          ConsignmentStatus         @default(RECEIVED)
+  vendor          Vendor                    @relation(fields: [vendorId], references: [id])
+  project         Project                   @relation(fields: [projectId], references: [id])
+  invoice         VendorInvoice?
+  payments        VendorPaymentAllocation[]
+  stockLayers     StockReceiptLayer[]
 
   @@unique([projectId, reference])
   @@index([tenantId, vendorId, projectId])

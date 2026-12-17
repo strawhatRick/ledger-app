@@ -203,3 +203,118 @@ export function parseCustomerPaymentBody(body: unknown): CustomerPaymentRequest 
     overrideReason: overrideReason ?? undefined,
   };
 }
+
+function asMoneyString(
+  value: unknown,
+  field: string,
+  allowZero = false,
+): string {
+  if (
+    !(
+      (typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value)) ||
+      (typeof value === "number" &&
+        Number.isFinite(value) &&
+        (allowZero ? value >= 0 : value > 0))
+    )
+  ) {
+    throw new ValidationError(`${field} must be a positive monetary value`);
+  }
+
+  return String(value);
+}
+
+const TAX_TREATMENTS = [
+  "GST_APPLICABLE",
+  "GST_NOT_APPLICABLE",
+  "GST_PENDING",
+] as const;
+
+export type VendorConsignmentRequest = {
+  tenantId: string;
+  projectId: string;
+  vendorId: string;
+  reference: string;
+  receivedAt: Date;
+  liabilityAmount: string;
+};
+
+export function parseVendorConsignmentBody(
+  body: unknown,
+): VendorConsignmentRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    tenantId: asRequiredString(parsedBody.tenantId, "tenantId"),
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    vendorId: asRequiredString(parsedBody.vendorId, "vendorId"),
+    reference: asRequiredString(parsedBody.reference, "reference"),
+    receivedAt: parsedBody.receivedAt
+      ? asDate(parsedBody.receivedAt, "receivedAt")
+      : new Date(),
+    liabilityAmount: asMoneyString(
+      parsedBody.liabilityAmount,
+      "liabilityAmount",
+    ),
+  };
+}
+
+export type VendorInvoiceRequest = {
+  consignmentId: string;
+  invoiceNumber: string;
+  invoiceDate: Date;
+  receivedAt: Date;
+  taxTreatment: (typeof TAX_TREATMENTS)[number];
+  taxableBase: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  igstAmount: string;
+  totalAmount: string;
+};
+
+export function parseVendorInvoiceBody(body: unknown): VendorInvoiceRequest {
+  const parsedBody = asRecord(body, "body");
+  const taxTreatment = asRequiredString(
+    parsedBody.taxTreatment,
+    "taxTreatment",
+  );
+  if (!TAX_TREATMENTS.includes(taxTreatment as VendorInvoiceRequest["taxTreatment"])) {
+    throw new ValidationError(
+      `taxTreatment must be one of: ${TAX_TREATMENTS.join(", ")}`,
+    );
+  }
+
+  return {
+    consignmentId: asRequiredString(parsedBody.consignmentId, "consignmentId"),
+    invoiceNumber: asRequiredString(parsedBody.invoiceNumber, "invoiceNumber"),
+    invoiceDate: asDate(parsedBody.invoiceDate, "invoiceDate"),
+    receivedAt: asDate(parsedBody.receivedAt, "receivedAt"),
+    taxTreatment: taxTreatment as VendorInvoiceRequest["taxTreatment"],
+    taxableBase: asMoneyString(parsedBody.taxableBase, "taxableBase"),
+    cgstAmount: asMoneyString(parsedBody.cgstAmount, "cgstAmount", true),
+    sgstAmount: asMoneyString(parsedBody.sgstAmount, "sgstAmount", true),
+    igstAmount: asMoneyString(parsedBody.igstAmount, "igstAmount", true),
+    totalAmount: asMoneyString(parsedBody.totalAmount, "totalAmount"),
+  };
+}
+
+export type VendorPaymentRequest = {
+  tenantId: string;
+  projectId: string;
+  vendorId: string;
+  paidAt: Date;
+  amount: string;
+  reference: string | null;
+};
+
+export function parseVendorPaymentBody(body: unknown): VendorPaymentRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    tenantId: asRequiredString(parsedBody.tenantId, "tenantId"),
+    projectId: asRequiredString(parsedBody.projectId, "projectId"),
+    vendorId: asRequiredString(parsedBody.vendorId, "vendorId"),
+    paidAt: parsedBody.paidAt
+      ? asDate(parsedBody.paidAt, "paidAt")
+      : new Date(),
+    amount: asMoneyString(parsedBody.amount, "amount"),
+    reference: asOptionalString(parsedBody.reference),
+  };
+}

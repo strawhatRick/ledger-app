@@ -10,6 +10,12 @@ import {
   createCustomerPayment,
   getCustomerAgreementBalance,
 } from "./customer-payment-service";
+import {
+  createVendorConsignment,
+  createVendorPayment,
+  getVendorBalance,
+  receiveVendorInvoice,
+} from "./vendor-payment-service";
 import { toHttpError } from "./http-errors";
 import {
   createPostingBatch,
@@ -24,6 +30,9 @@ import {
   parseCustomerPaymentBody,
   parseEntryId,
   parseProjectId,
+  parseVendorConsignmentBody,
+  parseVendorInvoiceBody,
+  parseVendorPaymentBody,
 } from "./validation";
 import type { CustomerPaymentRequest } from "./validation";
 
@@ -48,6 +57,10 @@ export type ApiAppDependencies = {
   ) => Promise<CloseOutLedgerEntry[]>;
   createCustomerPayment?: (input: CustomerPaymentRequest) => Promise<unknown>;
   getCustomerAgreementBalance?: (agreementId: string) => Promise<unknown>;
+  createVendorConsignment?: (input: ReturnType<typeof parseVendorConsignmentBody>) => Promise<unknown>;
+  receiveVendorInvoice?: (input: ReturnType<typeof parseVendorInvoiceBody>) => Promise<unknown>;
+  createVendorPayment?: (input: ReturnType<typeof parseVendorPaymentBody>) => Promise<unknown>;
+  getVendorBalance?: (tenantId: string, projectId: string, vendorId: string) => Promise<unknown>;
 };
 
 export function createApp(deps: ApiAppDependencies) {
@@ -103,6 +116,66 @@ export function createApp(deps: ApiAppDependencies) {
       const projectId = parseProjectId(req.params);
       const result = await deps.profitLoss.compute(projectId);
       res.json(result);
+    }),
+  );
+
+  app.post(
+    "/vendor-consignments",
+    asyncHandler(async (req, res) => {
+      if (!deps.createVendorConsignment) {
+        res.status(501).json({ error: "Vendor consignment service is unavailable" });
+        return;
+      }
+      res.json(await deps.createVendorConsignment(parseVendorConsignmentBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/vendor-invoices",
+    asyncHandler(async (req, res) => {
+      if (!deps.receiveVendorInvoice) {
+        res.status(501).json({ error: "Vendor invoice service is unavailable" });
+        return;
+      }
+      res.json(await deps.receiveVendorInvoice(parseVendorInvoiceBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/vendor-payments",
+    asyncHandler(async (req, res) => {
+      if (!deps.createVendorPayment) {
+        res.status(501).json({ error: "Vendor payment service is unavailable" });
+        return;
+      }
+      res.json(await deps.createVendorPayment(parseVendorPaymentBody(req.body)));
+    }),
+  );
+
+  app.get(
+    "/projects/:projectId/vendors/:vendorId/balance",
+    asyncHandler(async (req, res) => {
+      if (!deps.getVendorBalance) {
+        res.status(501).json({ error: "Vendor balance service is unavailable" });
+        return;
+      }
+      const tenantId = req.query.tenantId;
+      if (typeof tenantId !== "string" || tenantId.trim().length === 0) {
+        res.status(400).json({ error: "tenantId query parameter is required" });
+        return;
+      }
+      const vendorId = req.params.vendorId;
+      if (typeof vendorId !== "string" || vendorId.trim().length === 0) {
+        res.status(400).json({ error: "vendorId is required" });
+        return;
+      }
+      res.json(
+        await deps.getVendorBalance(
+          tenantId,
+          parseProjectId(req.params),
+          vendorId,
+        ),
+      );
     }),
   );
 
@@ -195,5 +268,10 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     createCustomerPayment: (input) => createCustomerPayment(prisma, input),
     getCustomerAgreementBalance: (agreementId) =>
       getCustomerAgreementBalance(prisma, agreementId),
+    createVendorConsignment: (input) => createVendorConsignment(prisma, input),
+    receiveVendorInvoice: (input) => receiveVendorInvoice(prisma, input),
+    createVendorPayment: (input) => createVendorPayment(prisma, input),
+    getVendorBalance: (tenantId, projectId, vendorId) =>
+      getVendorBalance(prisma, tenantId, projectId, vendorId),
   });
 }
