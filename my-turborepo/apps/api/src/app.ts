@@ -31,11 +31,13 @@ import {
   getOperation,
   runIdempotentOperation,
 } from "./async-operation-service";
+import { createTallyXml } from "./tally-export";
 import { toHttpError, ValidationError } from "./http-errors";
 import {
   createPostingBatch,
   createPrismaLedgerRepository,
   getCloseOutLedgerEntries,
+  getProjectAccountingPostings,
   type CloseOutLedgerEntry,
 } from "./prisma-repository";
 import {
@@ -92,6 +94,7 @@ export type ApiAppDependencies = {
   wasteStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
   adjustStock?: (input: ReturnType<typeof parseStockAdjustmentBody>) => Promise<unknown>;
   getOperation?: (id: string) => Promise<unknown>;
+  getProjectAccountingPostings?: (projectId: string) => Promise<unknown[]>;
   runOperation?: <T>(
     input: { tenantId: string; operationType: string; idempotencyKey: string },
     handler: (operationId: string) => Promise<T>,
@@ -519,7 +522,22 @@ export function createApp(deps: ApiAppDependencies) {
     asyncHandler(async (req, res) => {
       const projectId = parseProjectId(req.params);
       const entries = await deps.getCloseOutLedgerEntries(projectId);
-      const workbook = createCloseOutWorkbook(projectId, entries);
+      const createWorkbookBase64 = async () => {
+        const workbook = createCloseOutWorkbook(projectId, entries);
+        const buffer = await workbook.xlsx.writeBuffer();
+        return Buffer.from(buffer).toString("base64");
+      };
+      const idempotencyKey = req.header("Idempotency-Key");
+      const tenantId = req.query.tenantId ?? req.header("X-Tenant-Id");
+      const encodedWorkbook = idempotencyKey
+        ? await runMutation(
+            req,
+            typeof tenantId === "string" ? tenantId : undefined,
+            "CLOSE_OUT_EXPORT",
+            createWorkbookBase64,
+            deps.runOperation,
+          )
+        : await createWorkbookBase64();
 
       res.setHeader(
         "Content-Type",
@@ -530,8 +548,42 @@ export function createApp(deps: ApiAppDependencies) {
         `attachment; filename="close-out-${projectId}.xlsx"`,
       );
 
-      await workbook.xlsx.write(res);
-      res.end();
+      res.end(Buffer.from(encodedWorkbook, "base64"));
+    }),
+  );
+
+  app.get(
+    "/projects/:projectId/tally.xml",
+    asyncHandler(async (req, res) => {
+      if (!deps.getProjectAccountingPostings) {
+        res.status(501).json({ error: "Tally export service is unavailable" });
+        return;
+      }
+      const projectId = parseProjectId(req.params);
+      const postings = await deps.getProjectAccountingPostings(projectId);
+      const createXml = () =>
+        createTallyXml(
+          projectId,
+          postings as Parameters<typeof createTallyXml>[1],
+        );
+      const idempotencyKey = req.header("Idempotency-Key");
+      const tenantId = req.query.tenantId ?? req.header("X-Tenant-Id");
+      const xml = idempotencyKey
+        ? await runMutation(
+            req,
+            typeof tenantId === "string" ? tenantId : undefined,
+            "TALLY_EXPORT",
+            async () => createXml(),
+            deps.runOperation,
+          )
+        : createXml();
+
+      res.setHeader("Content-Type", "application/xml; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="tally-${projectId}.xml"`,
+      );
+      res.send(xml);
     }),
   );
 
@@ -557,6 +609,8 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
       createPostingBatch(prisma, projectId, label),
     getCloseOutLedgerEntries: (projectId) =>
       getCloseOutLedgerEntries(prisma, projectId),
+    getProjectAccountingPostings: (projectId) =>
+      getProjectAccountingPostings(prisma, projectId),
     createCustomerPayment: (input) => createCustomerPayment(prisma, input),
     getCustomerAgreementBalance: (agreementId) =>
       getCustomerAgreementBalance(prisma, agreementId),

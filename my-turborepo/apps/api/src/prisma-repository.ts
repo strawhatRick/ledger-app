@@ -196,6 +196,29 @@ export type CloseOutLedgerEntry = {
   postingBatchId: string;
 };
 
+export async function getProjectAccountingPostings(
+  prisma: PrismaClient,
+  projectId: string,
+) {
+  const rows = await prisma.accountingPosting.findMany({
+    where: { projectId },
+    orderBy: { createdAt: "asc" },
+    select: {
+      sourceId: true,
+      sourceType: true,
+      accountCode: true,
+      entryType: true,
+      amount: true,
+      createdAt: true,
+    },
+  });
+  return rows.map((row) => ({
+    ...row,
+    entryType: row.entryType as "DEBIT" | "CREDIT",
+    amount: Number(row.amount.toString()),
+  }));
+}
+
 export async function createPostingBatch(
   prisma: PrismaClient,
   projectId: string,
