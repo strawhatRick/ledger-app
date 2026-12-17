@@ -2,6 +2,7 @@
 
 import {
   AccountBalance,
+  AccountBalanceWallet,
   Assessment,
   Category,
   Dashboard,
@@ -48,6 +49,7 @@ const drawerWidth = 256;
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: <Dashboard /> },
+  { href: "/customers/payments", label: "Customer Payments", icon: <AccountBalanceWallet /> },
   { href: "/entries/new", label: "Entries", icon: <EditNote /> },
   { href: "/approvals", label: "Approvals", icon: <FactCheck /> },
   { href: "/ledger", label: "Ledger", icon: <AccountBalance /> },
