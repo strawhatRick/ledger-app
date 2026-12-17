@@ -27,6 +27,7 @@ import {
   transferStock,
   wasteStock,
 } from "./stock-service";
+import { getOperation } from "./async-operation-service";
 import { toHttpError } from "./http-errors";
 import {
   createPostingBatch,
@@ -87,6 +88,7 @@ export type ApiAppDependencies = {
   returnStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
   wasteStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
   adjustStock?: (input: ReturnType<typeof parseStockAdjustmentBody>) => Promise<unknown>;
+  getOperation?: (id: string) => Promise<unknown>;
 };
 
 export function createApp(deps: ApiAppDependencies) {
@@ -142,6 +144,27 @@ export function createApp(deps: ApiAppDependencies) {
       const projectId = parseProjectId(req.params);
       const result = await deps.profitLoss.compute(projectId);
       res.json(result);
+    }),
+  );
+
+  app.get(
+    "/operations/:id",
+    asyncHandler(async (req, res) => {
+      if (!deps.getOperation) {
+        res.status(501).json({ error: "Operation service is unavailable" });
+        return;
+      }
+      const operationId = req.params.id;
+      if (typeof operationId !== "string" || operationId.trim().length === 0) {
+        res.status(400).json({ error: "operation id is required" });
+        return;
+      }
+      const operation = await deps.getOperation(operationId);
+      if (!operation) {
+        res.status(404).json({ error: "Operation not found" });
+        return;
+      }
+      res.json(operation);
     }),
   );
 
@@ -417,5 +440,6 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     returnStock: (input) => returnStock(prisma, input),
     wasteStock: (input) => wasteStock(prisma, input),
     adjustStock: (input) => adjustStock(prisma, input),
+    getOperation: (id) => getOperation(prisma, id),
   });
 }

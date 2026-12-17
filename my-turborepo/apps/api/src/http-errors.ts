@@ -5,6 +5,7 @@ import {
   PostingBatchNotFoundError,
   PostingBatchProjectMismatchError,
 } from "@ledger/engine";
+import { OperationInProgressError } from "./async-operation-service";
 
 export class HttpError extends Error {
   constructor(
@@ -45,6 +46,10 @@ export function toHttpError(error: unknown): HttpError {
 
   if (error instanceof PostingBatchProjectMismatchError) {
     return new HttpError(422, error.message);
+  }
+
+  if (error instanceof OperationInProgressError) {
+    return new HttpError(409, error.message);
   }
 
   return new HttpError(500, "Internal server error");
