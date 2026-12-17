@@ -6,6 +6,10 @@ import express, {
 import { LedgerService, ProfitLossService } from "@ledger/engine";
 import { PrismaClient } from "@prisma/client";
 import { createCloseOutWorkbook } from "./close-out-report";
+import {
+  createCustomerPayment,
+  getCustomerAgreementBalance,
+} from "./customer-payment-service";
 import { toHttpError } from "./http-errors";
 import {
   createPostingBatch,
@@ -17,9 +21,11 @@ import {
   parseApproveBody,
   parseCreatePostingBatchBody,
   parseCreateStagingPayload,
+  parseCustomerPaymentBody,
   parseEntryId,
   parseProjectId,
 } from "./validation";
+import type { CustomerPaymentRequest } from "./validation";
 
 type AsyncHandler = (
   req: Request,
@@ -40,6 +46,8 @@ export type ApiAppDependencies = {
   getCloseOutLedgerEntries: (
     projectId: string,
   ) => Promise<CloseOutLedgerEntry[]>;
+  createCustomerPayment?: (input: CustomerPaymentRequest) => Promise<unknown>;
+  getCustomerAgreementBalance?: (agreementId: string) => Promise<unknown>;
 };
 
 export function createApp(deps: ApiAppDependencies) {
@@ -99,6 +107,39 @@ export function createApp(deps: ApiAppDependencies) {
   );
 
   app.post(
+    "/customer-payments",
+    asyncHandler(async (req, res) => {
+      if (!deps.createCustomerPayment) {
+        res.status(501).json({ error: "Customer payment service is unavailable" });
+        return;
+      }
+
+      const payment = await deps.createCustomerPayment(
+        parseCustomerPaymentBody(req.body),
+      );
+      res.json(payment);
+    }),
+  );
+
+  app.get(
+    "/customer-agreements/:agreementId/balance",
+    asyncHandler(async (req, res) => {
+      if (!deps.getCustomerAgreementBalance) {
+        res.status(501).json({ error: "Customer agreement service is unavailable" });
+        return;
+      }
+
+      const agreementId = req.params.agreementId;
+      if (!agreementId || typeof agreementId !== "string") {
+        res.status(400).json({ error: "agreementId is required" });
+        return;
+      }
+
+      res.json(await deps.getCustomerAgreementBalance(agreementId));
+    }),
+  );
+
+  app.post(
     "/projects/:projectId/posting-batches",
     asyncHandler(async (req, res) => {
       const projectId = parseProjectId(req.params);
@@ -151,5 +192,8 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
       createPostingBatch(prisma, projectId, label),
     getCloseOutLedgerEntries: (projectId) =>
       getCloseOutLedgerEntries(prisma, projectId),
+    createCustomerPayment: (input) => createCustomerPayment(prisma, input),
+    getCustomerAgreementBalance: (agreementId) =>
+      getCustomerAgreementBalance(prisma, agreementId),
   });
 }

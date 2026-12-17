@@ -132,3 +132,74 @@ export function parseCreatePostingBatchBody(body: unknown): { label?: string } {
   const label = asOptionalString(parsedBody.label);
   return label ? { label } : {};
 }
+
+export type CustomerPaymentRequest = {
+  agreementId: string;
+  amount: string;
+  receivedAt: Date;
+  reference: string | null;
+  manualAllocations?: { milestoneId: string; amount: string }[];
+  overrideReason?: string;
+};
+
+export function parseCustomerPaymentBody(body: unknown): CustomerPaymentRequest {
+  const parsedBody = asRecord(body, "body");
+  const amount = parsedBody.amount;
+  if (
+    !(
+      (typeof amount === "string" && /^\d+(\.\d{1,2})?$/.test(amount)) ||
+      (typeof amount === "number" && Number.isFinite(amount) && amount > 0)
+    )
+  ) {
+    throw new ValidationError("amount must be a positive monetary value");
+  }
+
+  const rawManual = parsedBody.manualAllocations;
+  let manualAllocations: { milestoneId: string; amount: string }[] | undefined;
+  if (rawManual !== undefined) {
+    if (!Array.isArray(rawManual)) {
+      throw new ValidationError("manualAllocations must be an array");
+    }
+
+    manualAllocations = rawManual.map((item) => {
+      const allocation = asRecord(item, "manual allocation");
+      const allocationAmount = allocation.amount;
+      if (
+        !(
+          (typeof allocationAmount === "string" &&
+            /^\d+(\.\d{1,2})?$/.test(allocationAmount)) ||
+          (typeof allocationAmount === "number" &&
+            Number.isFinite(allocationAmount) &&
+            allocationAmount > 0)
+        )
+      ) {
+        throw new ValidationError(
+          "manual allocation amount must be a positive monetary value",
+        );
+      }
+
+      return {
+        milestoneId: asRequiredString(allocation.milestoneId, "milestoneId"),
+        amount: String(allocationAmount),
+      };
+    });
+  }
+
+  const overrideReason = asOptionalString(parsedBody.overrideReason);
+  if (manualAllocations && manualAllocations.length > 0 && !overrideReason) {
+    throw new ValidationError(
+      "overrideReason is required when manualAllocations are provided",
+    );
+  }
+
+  return {
+    agreementId: asRequiredString(parsedBody.agreementId, "agreementId"),
+    amount: String(amount),
+    receivedAt: parsedBody.receivedAt
+      ? asDate(parsedBody.receivedAt, "receivedAt")
+      : new Date(),
+    reference: asOptionalString(parsedBody.reference),
+    manualAllocations,
+    overrideReason: overrideReason ?? undefined,
+  };
+}
