@@ -94,6 +94,34 @@ export function customerPaymentPostings(input: {
   ];
 }
 
+export function customerGstSettlementPostings(input: {
+  tenantId: string;
+  projectId: string;
+  paymentId: string;
+  cashReceived: string | number;
+}) {
+  return [
+    {
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+      sourceType: "CUSTOMER_GST_SETTLEMENT",
+      sourceId: input.paymentId,
+      accountCode: "CASH_RECEIPT",
+      entryType: "DEBIT" as const,
+      amount: input.cashReceived,
+    },
+    {
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+      sourceType: "CUSTOMER_GST_SETTLEMENT",
+      sourceId: input.paymentId,
+      accountCode: "CUSTOMER_GST_RECEIVABLE",
+      entryType: "CREDIT" as const,
+      amount: input.cashReceived,
+    },
+  ];
+}
+
 export function vendorInvoicePostings(input: {
   tenantId: string;
   projectId: string;

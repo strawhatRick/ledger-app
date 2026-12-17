@@ -260,6 +260,42 @@ test("vendor invoice reconciliation endpoint requires tenant context", async (t)
   });
 });
 
+test("customer GST settlement endpoint passes tenant and payment details", async (t) => {
+  let received: unknown;
+  const deps = {
+    ...makeDeps(),
+    createCustomerGstSettlement: async (input: {
+      agreementId: string;
+      tenantId: string;
+      amount: string;
+      receivedAt: Date;
+      reference: string | null;
+    }) => {
+      received = input;
+      return { paymentType: "GST_SETTLEMENT", totalAllocated: 500 };
+    },
+  };
+
+  await withServer(t, deps, async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/customer-agreements/agreement-1/gst-settlements`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Tenant-Id": "tenant-1" },
+        body: JSON.stringify({ amount: "500.00", reference: "GST-1" }),
+      },
+    );
+    const payload = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(payload.paymentType, "GST_SETTLEMENT");
+    assert.deepEqual(
+      { agreementId: (received as { agreementId: string }).agreementId, tenantId: (received as { tenantId: string }).tenantId, amount: (received as { amount: string }).amount, reference: (received as { reference: string }).reference },
+      { agreementId: "agreement-1", tenantId: "tenant-1", amount: "500.00", reference: "GST-1" },
+    );
+  });
+});
+
 test("approve rejects posting batch from another project", async (t) => {
   await withServer(t, makeDeps(), async (baseUrl) => {
     const created = await postJson(baseUrl, "/staging", {

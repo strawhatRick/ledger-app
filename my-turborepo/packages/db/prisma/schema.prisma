@@ -58,6 +58,11 @@ enum CustomerInvoiceStatus {
   CANCELLED
 }
 
+enum CustomerPaymentType {
+  MILESTONE
+  GST_SETTLEMENT
+}
+
 enum VendorInvoiceStatus {
   PENDING
   RECEIVED
@@ -338,12 +343,26 @@ model CustomerPayment {
   receivedAt  DateTime
   amount      Decimal                     @db.Decimal(18, 2)
   reference   String?
+  paymentType CustomerPaymentType         @default(MILESTONE)
   status      String                      @default("RECEIVED")
   agreement   CustomerAgreement           @relation(fields: [agreementId], references: [id])
   allocations CustomerPaymentAllocation[]
+  gstSettlements CustomerGstSettlementAllocation[]
   invoice     CustomerInvoice?
 
   @@index([tenantId, agreementId, receivedAt])
+}
+
+model CustomerGstSettlementAllocation {
+  id        String          @id @default(cuid())
+  paymentId String
+  invoiceId String
+  amount    Decimal         @db.Decimal(18, 2)
+  payment   CustomerPayment @relation(fields: [paymentId], references: [id])
+  invoice   CustomerInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
 }
 
 model CustomerPaymentAllocation {
@@ -380,6 +399,7 @@ model CustomerInvoice {
   agreement           CustomerAgreement     @relation(fields: [agreementId], references: [id])
   payment             CustomerPayment       @relation(fields: [paymentId], references: [id])
   lines               CustomerInvoiceLine[]
+  gstSettlements      CustomerGstSettlementAllocation[]
 
   @@unique([tenantId, projectId, financialYear, invoiceNumber])
   @@index([tenantId, agreementId])

@@ -1,9 +1,11 @@
 import {
+  allocateCustomerGstSettlement,
   allocateCustomerPayment,
   type AllocateCustomerPaymentInput,
 } from "@ledger/engine";
 import { Prisma, PrismaClient } from "@prisma/client";
 import {
+  customerGstSettlementPostings,
   customerPaymentPostings,
   postAccountingEntries,
 } from "./accounting-posting-service";
@@ -23,6 +25,14 @@ export type CreateGstDeclarationInput = {
   method: string;
   attachmentId?: string | null;
   confirmedAt: Date;
+};
+
+export type CreateCustomerGstSettlementInput = {
+  agreementId: string;
+  tenantId: string;
+  amount: string;
+  receivedAt: Date;
+  reference?: string | null;
 };
 
 function financialYear(date: Date): string {
@@ -250,6 +260,109 @@ export async function createCustomerPayment(
   });
 }
 
+export async function createCustomerGstSettlement(
+  prisma: PrismaClient,
+  input: CreateCustomerGstSettlementInput,
+) {
+  return prisma.$transaction(async (tx) => {
+    const agreement = await tx.customerAgreement.findUnique({
+      where: { id: input.agreementId },
+      include: {
+        invoices: {
+          where: { gstLiabilityPending: true },
+          include: {
+            lines: { select: { totalGst: true } },
+            gstSettlements: { select: { amount: true } },
+          },
+          orderBy: [{ paymentReceiptDate: "asc" }, { id: "asc" }],
+        },
+      },
+    });
+
+    if (!agreement) {
+      throw new Error(`Customer agreement not found: ${input.agreementId}`);
+    }
+    if (agreement.tenantId !== input.tenantId) {
+      throw new Error("Customer agreement does not belong to the requested tenant");
+    }
+
+    const allocation = allocateCustomerGstSettlement(
+      input.amount,
+      agreement.invoices.map((invoice) => ({
+        invoiceId: invoice.id,
+        issueDate: invoice.paymentReceiptDate,
+        gstLiability: invoice.lines.reduce(
+          (sum, line) => sum + decimalToNumber(line.totalGst),
+          0,
+        ),
+        settledAmount: invoice.gstSettlements.reduce(
+          (sum, settlement) => sum + decimalToNumber(settlement.amount),
+          0,
+        ),
+      })),
+    );
+
+    const payment = await tx.customerPayment.create({
+      data: {
+        tenantId: agreement.tenantId,
+        agreementId: agreement.id,
+        receivedAt: input.receivedAt,
+        amount: new Prisma.Decimal(input.amount),
+        reference: input.reference ?? undefined,
+        paymentType: "GST_SETTLEMENT",
+      },
+    });
+
+    await Promise.all(
+      allocation.allocations.map((item) =>
+        tx.customerGstSettlementAllocation.create({
+          data: {
+            paymentId: payment.id,
+            invoiceId: item.invoiceId,
+            amount: new Prisma.Decimal(item.amount),
+          },
+        }),
+      ),
+    );
+
+    for (const item of allocation.allocations) {
+      const invoice = agreement.invoices.find((candidate) => candidate.id === item.invoiceId);
+      if (!invoice) continue;
+      const invoiceGst = invoice.lines.reduce(
+        (sum, line) => sum + decimalToNumber(line.totalGst),
+        0,
+      );
+      const settled = invoice.gstSettlements.reduce(
+        (sum, settlement) => sum + decimalToNumber(settlement.amount),
+        0,
+      ) + item.amount;
+      if (settled >= invoiceGst) {
+        await tx.customerInvoice.update({
+          where: { id: invoice.id },
+          data: { gstLiabilityPending: false, status: "COLLECTED" },
+        });
+      }
+    }
+
+    await postAccountingEntries(
+      tx,
+      customerGstSettlementPostings({
+        tenantId: agreement.tenantId,
+        projectId: agreement.projectId,
+        paymentId: payment.id,
+        cashReceived: input.amount,
+      }),
+    );
+
+    return {
+      paymentId: payment.id,
+      paymentType: payment.paymentType,
+      totalAllocated: allocation.totalAllocated,
+      allocations: allocation.allocations,
+    };
+  });
+}
+
 export async function getCustomerAgreementBalance(
   prisma: PrismaClient,
   agreementId: string,
@@ -267,6 +380,7 @@ export async function getCustomerAgreementBalance(
         where: { gstLiabilityPending: true },
         select: {
           lines: { select: { totalGst: true } },
+          gstSettlements: { select: { amount: true } },
         },
       },
     },
@@ -306,6 +420,10 @@ export async function getCustomerAgreementBalance(
       sum +
       invoice.lines.reduce(
         (lineSum, line) => lineSum + decimalToNumber(line.totalGst),
+        0,
+      ) -
+      invoice.gstSettlements.reduce(
+        (settledSum, settlement) => settledSum + decimalToNumber(settlement.amount),
         0,
       ),
     0,

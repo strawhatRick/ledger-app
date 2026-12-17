@@ -148,6 +148,25 @@ export type GstDeclarationRequest = {
   confirmedAt: Date;
 };
 
+export type CustomerGstSettlementRequest = {
+  amount: string;
+  receivedAt: Date;
+  reference: string | null;
+};
+
+export function parseCustomerGstSettlementBody(
+  body: unknown,
+): CustomerGstSettlementRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    amount: asMoneyString(parsedBody.amount, "amount"),
+    receivedAt: parsedBody.receivedAt
+      ? asDate(parsedBody.receivedAt, "receivedAt")
+      : new Date(),
+    reference: asOptionalString(parsedBody.reference),
+  };
+}
+
 export function parseGstDeclarationBody(body: unknown): GstDeclarationRequest {
   const parsedBody = asRecord(body, "body");
   return {
