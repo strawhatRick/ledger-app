@@ -3,6 +3,10 @@ import {
   type AllocateCustomerPaymentInput,
 } from "@ledger/engine";
 import { Prisma, PrismaClient } from "@prisma/client";
+import {
+  customerPaymentPostings,
+  postAccountingEntries,
+} from "./accounting-posting-service";
 
 export type CreateCustomerPaymentInput = {
   agreementId: string;
@@ -160,6 +164,24 @@ export async function createCustomerPayment(
       },
       include: { lines: true },
     });
+
+    await postAccountingEntries(
+      tx,
+      customerPaymentPostings({
+        tenantId: agreement.tenantId,
+        projectId: agreement.projectId,
+        paymentId: payment.id,
+        cashReceived: input.amount,
+        taxableBase: allocation.allocations.reduce(
+          (sum, item) => sum + item.taxableBase,
+          0,
+        ),
+        gstAmount: allocation.allocations.reduce(
+          (sum, item) => sum + item.gstAmount,
+          0,
+        ),
+      }),
+    );
 
     return {
       paymentId: payment.id,

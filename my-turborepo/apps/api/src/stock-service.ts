@@ -1,5 +1,9 @@
 import { consumeStockFIFO } from "@ledger/engine";
 import { Prisma, PrismaClient } from "@prisma/client";
+import {
+  postAccountingEntries,
+  stockConsumptionPostings,
+} from "./accounting-posting-service";
 
 export type CreateStockItemInput = {
   tenantId: string;
@@ -198,6 +202,16 @@ export async function consumeStock(
         },
       });
     }
+
+    await postAccountingEntries(
+      tx,
+      stockConsumptionPostings({
+        tenantId: item.tenantId,
+        projectId: input.projectId,
+        movementId: movement.id,
+        totalCost: allocation.totalCost,
+      }),
+    );
 
     return { movement, allocations: allocation.allocations };
   });

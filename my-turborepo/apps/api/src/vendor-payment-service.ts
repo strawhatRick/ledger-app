@@ -3,6 +3,11 @@ import {
   type AllocateVendorPaymentInput,
 } from "@ledger/engine";
 import { Prisma, PrismaClient } from "@prisma/client";
+import {
+  postAccountingEntries,
+  vendorInvoicePostings,
+  vendorPaymentPostings,
+} from "./accounting-posting-service";
 
 export type CreateVendorConsignmentInput = {
   tenantId: string;
@@ -89,6 +94,21 @@ export async function receiveVendorInvoice(
       },
     });
 
+    await postAccountingEntries(
+      tx,
+      vendorInvoicePostings({
+        tenantId: consignment.tenantId,
+        projectId: consignment.projectId,
+        invoiceId: invoice.id,
+        taxableBase: input.taxableBase,
+        gstAmount:
+          Number(input.cgstAmount) +
+          Number(input.sgstAmount) +
+          Number(input.igstAmount),
+        totalAmount: input.totalAmount,
+      }),
+    );
+
     await tx.vendorConsignment.update({
       where: { id: consignment.id },
       data: { status: "INVOICED" },
@@ -156,6 +176,16 @@ export async function createVendorPayment(
           },
         }),
       ),
+    );
+
+    await postAccountingEntries(
+      tx,
+      vendorPaymentPostings({
+        tenantId: input.tenantId,
+        projectId: input.projectId,
+        paymentId: payment.id,
+        amount: input.amount,
+      }),
     );
 
     return {

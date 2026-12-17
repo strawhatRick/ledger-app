@@ -144,11 +144,18 @@ export function createPrismaLedgerRepository(
     },
 
     async getLedgerEntries(projectId: string): Promise<StagingEntry[]> {
-      const rows = await prisma.ledgerEntry.findMany({
-        where: { projectId },
-      });
+      const [rows, postings] = await Promise.all([
+        prisma.ledgerEntry.findMany({ where: { projectId } }),
+        prisma.accountingPosting.findMany({
+          where: {
+            projectId,
+            accountCode: { in: ["PROJECT_EXPENSE", "CUSTOMER_RECOVERY"] },
+          },
+          orderBy: { createdAt: "asc" },
+        }),
+      ]);
 
-      return rows.map((r) => ({
+      const legacyEntries = rows.map((r) => ({
         id: r.id,
         projectId: r.projectId,
         partyId: r.partyId,
@@ -158,8 +165,22 @@ export function createPrismaLedgerRepository(
         costType: r.costType as StagingEntry["costType"],
         amount: r.amount,
         entryDate: r.entryDate,
-        status: "APPROVED",
+        status: "APPROVED" as const,
       }));
+      const accountingEntries = postings.map((posting) => ({
+        id: `posting-${posting.id}`,
+        projectId: posting.projectId,
+        partyId: posting.sourceId,
+        vendorName: posting.accountCode,
+        ledgerCategoryId: posting.accountCode,
+        entryType: posting.accountCode === "CUSTOMER_RECOVERY" ? "INCOME" : "EXPENSE",
+        costType: "OTHER",
+        amount: Number(posting.amount.toString()),
+        entryDate: posting.createdAt,
+        status: "APPROVED",
+      })) as StagingEntry[];
+
+      return [...legacyEntries, ...accountingEntries];
     },
   };
 }
@@ -194,24 +215,49 @@ export async function getCloseOutLedgerEntries(
   prisma: PrismaClient,
   projectId: string,
 ): Promise<CloseOutLedgerEntry[]> {
-  const rows = await prisma.ledgerEntry.findMany({
-    where: { projectId },
-    orderBy: { entryDate: "asc" },
-    select: {
-      entryDate: true,
-      partyId: true,
-      vendorName: true,
-      ledgerCategoryId: true,
-      entryType: true,
-      costType: true,
-      amount: true,
-      postingBatchId: true,
-    },
-  });
+  const [rows, postings] = await Promise.all([
+    prisma.ledgerEntry.findMany({
+      where: { projectId },
+      orderBy: { entryDate: "asc" },
+      select: {
+        entryDate: true,
+        partyId: true,
+        vendorName: true,
+        ledgerCategoryId: true,
+        entryType: true,
+        costType: true,
+        amount: true,
+        postingBatchId: true,
+      },
+    }),
+    prisma.accountingPosting.findMany({
+      where: {
+        projectId,
+        accountCode: { in: ["PROJECT_EXPENSE", "CUSTOMER_RECOVERY"] },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
 
-  return rows.map((row) => ({
+  const legacyRows = rows.map((row) => ({
     ...row,
     entryType: row.entryType as StagingEntry["entryType"],
     costType: row.costType as StagingEntry["costType"],
   }));
+  const accountingRows = postings.map((posting) => ({
+    entryDate: posting.createdAt,
+    partyId: posting.sourceId,
+    vendorName: posting.accountCode,
+    ledgerCategoryId: posting.accountCode,
+    entryType: (posting.accountCode === "CUSTOMER_RECOVERY"
+      ? "INCOME"
+      : "EXPENSE") as StagingEntry["entryType"],
+    costType: "OTHER" as StagingEntry["costType"],
+    amount: Number(posting.amount.toString()),
+    postingBatchId: `POSTING-${posting.id}`,
+  }));
+
+  return [...legacyRows, ...accountingRows].sort(
+    (left, right) => left.entryDate.getTime() - right.entryDate.getTime(),
+  );
 }
