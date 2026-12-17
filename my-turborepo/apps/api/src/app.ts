@@ -17,11 +17,15 @@ import {
   receiveVendorInvoice,
 } from "./vendor-payment-service";
 import {
+  adjustStock,
   consumeStock,
   createStockItem,
   createStockLocation,
   getStockBalance,
   receiveStock,
+  returnStock,
+  transferStock,
+  wasteStock,
 } from "./stock-service";
 import { toHttpError } from "./http-errors";
 import {
@@ -44,6 +48,8 @@ import {
   parseStockItemBody,
   parseStockLocationBody,
   parseStockReceiptBody,
+  parseStockAdjustmentBody,
+  parseStockTransferBody,
 } from "./validation";
 import type { CustomerPaymentRequest } from "./validation";
 
@@ -77,6 +83,10 @@ export type ApiAppDependencies = {
   receiveStock?: (input: ReturnType<typeof parseStockReceiptBody>) => Promise<unknown>;
   consumeStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
   getStockBalance?: (projectId: string, stockItemId: string, locationId: string) => Promise<unknown>;
+  transferStock?: (input: ReturnType<typeof parseStockTransferBody>) => Promise<unknown>;
+  returnStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
+  wasteStock?: (input: ReturnType<typeof parseStockConsumptionBody>) => Promise<unknown>;
+  adjustStock?: (input: ReturnType<typeof parseStockAdjustmentBody>) => Promise<unknown>;
 };
 
 export function createApp(deps: ApiAppDependencies) {
@@ -176,6 +186,50 @@ export function createApp(deps: ApiAppDependencies) {
         return;
       }
       res.json(await deps.consumeStock(parseStockConsumptionBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/transfers",
+    asyncHandler(async (req, res) => {
+      if (!deps.transferStock) {
+        res.status(501).json({ error: "Stock transfer service is unavailable" });
+        return;
+      }
+      res.json(await deps.transferStock(parseStockTransferBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/returns",
+    asyncHandler(async (req, res) => {
+      if (!deps.returnStock) {
+        res.status(501).json({ error: "Stock return service is unavailable" });
+        return;
+      }
+      res.json(await deps.returnStock(parseStockConsumptionBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/wastage",
+    asyncHandler(async (req, res) => {
+      if (!deps.wasteStock) {
+        res.status(501).json({ error: "Stock wastage service is unavailable" });
+        return;
+      }
+      res.json(await deps.wasteStock(parseStockConsumptionBody(req.body)));
+    }),
+  );
+
+  app.post(
+    "/stock/adjustments",
+    asyncHandler(async (req, res) => {
+      if (!deps.adjustStock) {
+        res.status(501).json({ error: "Stock adjustment service is unavailable" });
+        return;
+      }
+      res.json(await deps.adjustStock(parseStockAdjustmentBody(req.body)));
     }),
   );
 
@@ -359,5 +413,9 @@ export function createDefaultApp(prismaClient?: PrismaClient) {
     consumeStock: (input) => consumeStock(prisma, input),
     getStockBalance: (projectId, stockItemId, locationId) =>
       getStockBalance(prisma, projectId, stockItemId, locationId),
+    transferStock: (input) => transferStock(prisma, input),
+    returnStock: (input) => returnStock(prisma, input),
+    wasteStock: (input) => wasteStock(prisma, input),
+    adjustStock: (input) => adjustStock(prisma, input),
   });
 }

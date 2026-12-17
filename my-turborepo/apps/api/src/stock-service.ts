@@ -35,6 +35,15 @@ export type ConsumeStockInput = {
   reference?: string | null;
 };
 
+export type TransferStockInput = ConsumeStockInput & {
+  destinationLocationId: string;
+};
+
+export type AdjustStockInput = ConsumeStockInput & {
+  direction: "INCREASE" | "DECREASE";
+  unitCost?: string;
+};
+
 function toNumber(value: Prisma.Decimal): number {
   return Number(value.toString());
 }
@@ -191,6 +200,178 @@ export async function consumeStock(
     }
 
     return { movement, allocations: allocation.allocations };
+  });
+}
+
+async function consumeFromLocation(
+  tx: Prisma.TransactionClient,
+  input: ConsumeStockInput,
+  type: "RETURN" | "WASTAGE" | "ADJUSTMENT" | "TRANSFER",
+) {
+  const location = await tx.stockLocation.findFirst({
+    where: { id: input.locationId, projectId: input.projectId },
+  });
+  if (!location) throw new Error(`Stock location not found: ${input.locationId}`);
+  if (!input.approvedBy.trim()) throw new Error("approvedBy is required");
+
+  const layers = await tx.stockReceiptLayer.findMany({
+    where: {
+      stockItemId: input.stockItemId,
+      locationId: location.id,
+      quantityRemaining: { gt: 0 },
+    },
+    orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+  });
+  const allocation = consumeStockFIFO({
+    quantity: input.quantity,
+    layers: layers.map((layer) => ({
+      id: layer.id,
+      receivedAt: layer.receivedAt,
+      quantityRemaining: layer.quantityRemaining.toString(),
+      unitCost: layer.unitCost.toString(),
+    })),
+  });
+  const movement = await tx.stockMovement.create({
+    data: {
+      projectId: input.projectId,
+      stockItemId: input.stockItemId,
+      locationId: location.id,
+      type,
+      quantity: decimal(allocation.quantity),
+      totalCost: decimal(allocation.totalCost),
+      occurredAt: input.occurredAt,
+      approvedBy: input.approvedBy,
+      reference: input.reference ?? undefined,
+    },
+  });
+
+  for (const itemAllocation of allocation.allocations) {
+    const layer = layers.find((candidate) => candidate.id === itemAllocation.layerId);
+    if (!layer) throw new Error(`Stock layer not found: ${itemAllocation.layerId}`);
+    const remaining = Number(layer.quantityRemaining) - itemAllocation.quantity;
+    await tx.stockReceiptLayer.update({
+      where: { id: layer.id },
+      data: { quantityRemaining: decimal(Math.max(0, remaining).toFixed(3)) },
+    });
+    await tx.stockMovementAllocation.create({
+      data: {
+        movementId: movement.id,
+        layerId: layer.id,
+        quantity: decimal(itemAllocation.quantity),
+        unitCost: decimal(itemAllocation.unitCost),
+      },
+    });
+  }
+
+  return { movement, allocations: allocation.allocations };
+}
+
+export async function transferStock(
+  prisma: PrismaClient,
+  input: TransferStockInput,
+) {
+  if (input.locationId === input.destinationLocationId) {
+    throw new Error("Transfer source and destination must be different");
+  }
+  return prisma.$transaction(async (tx) => {
+    const destination = await tx.stockLocation.findFirst({
+      where: { id: input.destinationLocationId, projectId: input.projectId },
+    });
+    if (!destination) {
+      throw new Error(`Stock location not found: ${input.destinationLocationId}`);
+    }
+    const source = await consumeFromLocation(tx, input, "TRANSFER");
+    const destinationAllocations = [];
+    const destinationMovement = await tx.stockMovement.create({
+      data: {
+        projectId: input.projectId,
+        stockItemId: input.stockItemId,
+        locationId: destination.id,
+        type: "TRANSFER",
+        quantity: decimal(input.quantity),
+        totalCost: source.movement.totalCost,
+        occurredAt: input.occurredAt,
+        approvedBy: input.approvedBy,
+        reference: input.reference ?? undefined,
+      },
+    });
+    for (const item of source.allocations) {
+      const layer = await tx.stockReceiptLayer.create({
+        data: {
+          stockItemId: input.stockItemId,
+          locationId: destination.id,
+          receivedAt: input.occurredAt,
+          quantityReceived: decimal(item.quantity),
+          quantityRemaining: decimal(item.quantity),
+          unitCost: decimal(item.unitCost),
+        },
+      });
+      await tx.stockMovementAllocation.create({
+        data: {
+          movementId: destinationMovement.id,
+          layerId: layer.id,
+          quantity: decimal(item.quantity),
+          unitCost: decimal(item.unitCost),
+        },
+      });
+      destinationAllocations.push({ layerId: layer.id, quantity: item.quantity });
+    }
+    return { source, destinationMovement, destinationAllocations };
+  });
+}
+
+export async function returnStock(prisma: PrismaClient, input: ConsumeStockInput) {
+  return prisma.$transaction((tx) => consumeFromLocation(tx, input, "RETURN"));
+}
+
+export async function wasteStock(prisma: PrismaClient, input: ConsumeStockInput) {
+  return prisma.$transaction((tx) => consumeFromLocation(tx, input, "WASTAGE"));
+}
+
+export async function adjustStock(prisma: PrismaClient, input: AdjustStockInput) {
+  return prisma.$transaction(async (tx) => {
+    if (input.direction === "DECREASE") {
+      return consumeFromLocation(tx, input, "ADJUSTMENT");
+    }
+    if (!input.unitCost) throw new Error("unitCost is required for an increase adjustment");
+    const location = await tx.stockLocation.findFirst({
+      where: { id: input.locationId, projectId: input.projectId },
+    });
+    if (!location) throw new Error(`Stock location not found: ${input.locationId}`);
+    if (!input.approvedBy.trim()) throw new Error("approvedBy is required");
+    const layer = await tx.stockReceiptLayer.create({
+      data: {
+        stockItemId: input.stockItemId,
+        locationId: location.id,
+        receivedAt: input.occurredAt,
+        quantityReceived: decimal(input.quantity),
+        quantityRemaining: decimal(input.quantity),
+        unitCost: decimal(input.unitCost),
+      },
+    });
+    const totalCost = decimal((Number(input.quantity) * Number(input.unitCost)).toFixed(2));
+    const movement = await tx.stockMovement.create({
+      data: {
+        projectId: input.projectId,
+        stockItemId: input.stockItemId,
+        locationId: location.id,
+        type: "ADJUSTMENT",
+        quantity: decimal(input.quantity),
+        totalCost,
+        occurredAt: input.occurredAt,
+        approvedBy: input.approvedBy,
+        reference: input.reference ?? undefined,
+      },
+    });
+    await tx.stockMovementAllocation.create({
+      data: {
+        movementId: movement.id,
+        layerId: layer.id,
+        quantity: decimal(input.quantity),
+        unitCost: decimal(input.unitCost),
+      },
+    });
+    return { movement, layer };
   });
 }
 

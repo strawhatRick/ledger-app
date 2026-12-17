@@ -416,3 +416,36 @@ export function parseStockConsumptionBody(
     reference: asOptionalString(parsedBody.reference),
   };
 }
+
+export type StockTransferRequest = StockConsumptionRequest & {
+  destinationLocationId: string;
+};
+
+export function parseStockTransferBody(body: unknown): StockTransferRequest {
+  const parsedBody = asRecord(body, "body");
+  return {
+    ...parseStockConsumptionBody(body),
+    destinationLocationId: asRequiredString(
+      parsedBody.destinationLocationId,
+      "destinationLocationId",
+    ),
+  };
+}
+
+export function parseStockAdjustmentBody(
+  body: unknown,
+): StockConsumptionRequest & { direction: "INCREASE" | "DECREASE"; unitCost?: string } {
+  const parsedBody = asRecord(body, "body");
+  const direction = asRequiredString(parsedBody.direction, "direction");
+  if (direction !== "INCREASE" && direction !== "DECREASE") {
+    throw new ValidationError("direction must be INCREASE or DECREASE");
+  }
+  return {
+    ...parseStockConsumptionBody(body),
+    direction,
+    unitCost:
+      parsedBody.unitCost === undefined
+        ? undefined
+        : asMoneyString(parsedBody.unitCost, "unitCost", true),
+  };
+}
