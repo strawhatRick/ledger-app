@@ -34,21 +34,40 @@ import Link from "next/link";
 import { saveBlobAsDownload } from "../lib/download";
 
 export default function DashboardPage() {
-  const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
+  const {
+    activeProjectName,
+    projectId,
+    tenantId,
+    profitLoss,
+    setProfitLoss,
+    notify,
+    isOperationBusy,
+    runOperation,
+  } = useAppState();
 
   useEffect(() => {
     getProfitLoss(projectId)
       .then(setProfitLoss)
-      .catch((error) => notify(error instanceof Error ? error.message : "Failed to load dashboard totals", "error"));
+      .catch((error) =>
+        notify(
+          error instanceof Error
+            ? error.message
+            : "Failed to load dashboard totals",
+          "error",
+        ),
+      );
   }, [notify, projectId, setProfitLoss]);
 
   async function exportDashboard() {
     try {
       const blob = await runOperation("dashboard-export", () =>
-        downloadExport(`/projects/${projectId}/close-out.xlsx?tenantId=${encodeURIComponent(tenantId)}`, {
-          tenantId,
-          idempotencyKey: crypto.randomUUID(),
-        }),
+        downloadExport(
+          `/projects/${projectId}/close-out.xlsx?tenantId=${encodeURIComponent(tenantId)}`,
+          {
+            tenantId,
+            idempotencyKey: crypto.randomUUID(),
+          },
+        ),
       );
       saveBlobAsDownload(blob, `constructfin-${projectId}-close-out.xlsx`);
       notify("Close-out report downloaded", "success");
@@ -59,41 +78,92 @@ export default function DashboardPage() {
 
   return (
     <AppShell>
-      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}
+      >
         <Box>
           <Typography variant="h1" sx={{ fontSize: { xs: 36, md: 42 } }}>
             Project Dashboard
           </Typography>
           <Typography color="text.secondary">
-            Financial overview for PRJ-772: Hudson River Expansion
+            Financial overview for {activeProjectName}
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" startIcon={<Download />} disabled={isOperationBusy("dashboard-export")} onClick={exportDashboard}>
+          <Button
+            variant="outlined"
+            startIcon={<Download />}
+            disabled={isOperationBusy("dashboard-export")}
+            onClick={exportDashboard}
+          >
             {isOperationBusy("dashboard-export") ? "Exporting..." : "Export"}
           </Button>
-          <Button component={Link} href="/entries/new" variant="contained" startIcon={<RequestQuote />}>
-            New Invoice
+          <Button
+            component={Link}
+            href="/entries/new"
+            variant="contained"
+            startIcon={<RequestQuote />}
+          >
+            New Entry
           </Button>
         </Stack>
       </Stack>
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, md: 3 }}>
-          <MetricCard label="Total Budget" value="$12.5M" helper="Fully Approved" icon={<AccountBalanceWallet color="primary" />} />
+          <MetricCard
+            label="Total costs"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.expense.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<AccountBalanceWallet color="primary" />}
+          />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
-          <MetricCard label="Invoiced to Date" value={profitLoss ? `$${profitLoss.income.toLocaleString()}` : "$4.2M"} helper={profitLoss ? "Live customer recovery" : "33.6% of Budget"} icon={<ReceiptLong color="primary" />} />
+          <MetricCard
+            label="Total income"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.income.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<ReceiptLong color="primary" />}
+          />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
-          <MetricCard label="Remaining Balance" value={profitLoss ? `$${Math.max(0, 12_500_000 - profitLoss.expense).toLocaleString()}` : "$8.3M"} helper={profitLoss ? "Budget less live costs" : "Excludes pending drafts"} icon={<Savings color="primary" />} />
+          <MetricCard
+            label="Net profit"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.profit.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<Savings color="primary" />}
+          />
         </Grid>
         <Grid size={{ xs: 12, md: 3 }}>
           <Card sx={{ height: "100%" }}>
             <CardContent>
               <Stack direction="row" sx={{ justifyContent: "space-between" }}>
-                <Typography sx={{ fontWeight: 800 }}>Project Health</Typography>
-                <Typography sx={{ bgcolor: "#e6f4ea", color: "#137333", px: 1, borderRadius: 1, fontWeight: 900 }}>
+                <Typography sx={{ fontWeight: 800 }}>
+                  Health (sample)
+                </Typography>
+                <Typography
+                  sx={{
+                    bgcolor: "#e6f4ea",
+                    color: "#137333",
+                    px: 1,
+                    borderRadius: 1,
+                    fontWeight: 900,
+                  }}
+                >
                   ON TRACK
                 </Typography>
               </Stack>
@@ -102,7 +172,11 @@ export default function DashboardPage() {
                   <Typography>Time Elapsed</Typography>
                   <Typography>45%</Typography>
                 </Stack>
-                <LinearProgress variant="determinate" value={45} sx={{ mt: 1, height: 8, borderRadius: 4 }} />
+                <LinearProgress
+                  variant="determinate"
+                  value={45}
+                  sx={{ mt: 1, height: 8, borderRadius: 4 }}
+                />
               </Box>
               <Box sx={{ mt: 3 }}>
                 <Stack direction="row" sx={{ justifyContent: "space-between" }}>
@@ -122,9 +196,16 @@ export default function DashboardPage() {
         <Grid size={{ xs: 12, lg: 8 }}>
           <Card>
             <CardContent>
-              <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
-                <Typography variant="h2">Budget vs. Actuals</Typography>
-                <IconButton><MoreHoriz /></IconButton>
+              <Stack
+                direction="row"
+                sx={{ justifyContent: "space-between", alignItems: "center" }}
+              >
+                <Typography variant="h2">
+                  Budget vs. Actuals (sample)
+                </Typography>
+                <IconButton>
+                  <MoreHoriz />
+                </IconButton>
               </Stack>
               <Box
                 sx={{
@@ -148,7 +229,10 @@ export default function DashboardPage() {
                     sx={{
                       width: 48,
                       height: `${height}%`,
-                      bgcolor: index % 2 ? "primary.main" : steelStone.surfaceContainerHighest,
+                      bgcolor:
+                        index % 2
+                          ? "primary.main"
+                          : steelStone.surfaceContainerHighest,
                       borderRadius: "4px 4px 0 0",
                     }}
                   />
@@ -160,9 +244,19 @@ export default function DashboardPage() {
         <Grid size={{ xs: 12, lg: 4 }}>
           <Card sx={{ height: "100%" }}>
             <CardContent sx={{ p: 0 }}>
-              <Stack direction="row" sx={{ p: 3, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
-                <Typography variant="h2">Recent Activity</Typography>
-                <Button component={Link} href="/approvals" size="small">View All</Button>
+              <Stack
+                direction="row"
+                sx={{
+                  p: 3,
+                  borderBottom: 1,
+                  borderColor: "divider",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Typography variant="h2">Sample activity</Typography>
+                <Button component={Link} href="/approvals" size="small">
+                  View All
+                </Button>
               </Stack>
               <List>
                 {activity.map((item) => (

@@ -1,3 +1,4 @@
+import { transact, type Database } from "./transaction";
 import {
   EntryAlreadyApprovedError,
   EntryNotFoundError,
@@ -7,7 +8,7 @@ import {
   type LedgerRepository,
   type StagingEntry,
 } from "@ledger/engine";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 function toDomainStagingEntry(db: {
   id: string;
@@ -35,8 +36,16 @@ function toDomainStagingEntry(db: {
   };
 }
 
+async function postingScope(prisma: Database, projectId: string) {
+  const project = await prisma.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: { tenantId: true },
+  });
+  return { tenantId: project.tenantId, projectId };
+}
+
 export function createPrismaLedgerRepository(
-  prisma: PrismaClient,
+  prisma: Database,
 ): LedgerRepository {
   return {
     async saveStaging(e: StagingEntry): Promise<void> {
@@ -72,7 +81,7 @@ export function createPrismaLedgerRepository(
       e: StagingEntry,
       postingBatchId: string,
     ): Promise<void> {
-      await prisma.$transaction(async (tx) => {
+      await transact(prisma, async (tx) => {
         const batch = await tx.postingBatch.findUnique({
           where: { id: postingBatchId },
         });
@@ -148,7 +157,7 @@ export function createPrismaLedgerRepository(
         prisma.ledgerEntry.findMany({ where: { projectId } }),
         prisma.accountingPosting.findMany({
           where: {
-            projectId,
+            ...(await postingScope(prisma, projectId)),
             accountCode: { in: ["PROJECT_EXPENSE", "CUSTOMER_RECOVERY"] },
           },
           orderBy: { createdAt: "asc" },
@@ -173,7 +182,8 @@ export function createPrismaLedgerRepository(
         partyId: posting.sourceId,
         vendorName: posting.accountCode,
         ledgerCategoryId: posting.accountCode,
-        entryType: posting.accountCode === "CUSTOMER_RECOVERY" ? "INCOME" : "EXPENSE",
+        entryType:
+          posting.accountCode === "CUSTOMER_RECOVERY" ? "INCOME" : "EXPENSE",
         costType: "OTHER",
         amount: Number(posting.amount.toString()),
         entryDate: posting.createdAt,
@@ -197,11 +207,11 @@ export type CloseOutLedgerEntry = {
 };
 
 export async function getProjectAccountingPostings(
-  prisma: PrismaClient,
+  prisma: Database,
   projectId: string,
 ) {
   const rows = await prisma.accountingPosting.findMany({
-    where: { projectId },
+    where: { ...(await postingScope(prisma, projectId)) },
     orderBy: { createdAt: "asc" },
     select: {
       sourceId: true,
@@ -220,11 +230,11 @@ export async function getProjectAccountingPostings(
 }
 
 export async function createPostingBatch(
-  prisma: PrismaClient,
+  prisma: Database,
   projectId: string,
   label?: string,
 ) {
-  const batchId = `BATCH-${Date.now()}`;
+  const batchId = `BATCH-${crypto.randomUUID()}`;
   return prisma.postingBatch.create({
     data: {
       id: batchId,
@@ -235,7 +245,7 @@ export async function createPostingBatch(
 }
 
 export async function getCloseOutLedgerEntries(
-  prisma: PrismaClient,
+  prisma: Database,
   projectId: string,
 ): Promise<CloseOutLedgerEntry[]> {
   const [rows, postings] = await Promise.all([
@@ -255,7 +265,7 @@ export async function getCloseOutLedgerEntries(
     }),
     prisma.accountingPosting.findMany({
       where: {
-        projectId,
+        ...(await postingScope(prisma, projectId)),
         accountCode: { in: ["PROJECT_EXPENSE", "CUSTOMER_RECOVERY"] },
       },
       orderBy: { createdAt: "asc" },

@@ -98,6 +98,8 @@ enum AccountingEntryType {
 }
 
 model StagingEntry {
+  createdBy        String?
+  creatorRole      String?
   id               String        @id
   projectId        String
   partyId          String
@@ -108,9 +110,12 @@ model StagingEntry {
   amount           Float
   entryDate        DateTime
   status           StagingStatus
+
+  @@index([projectId, status])
 }
 
 model LedgerEntry {
+  reversalOf       String?   @unique
   id               String    @id
   projectId        String
   partyId          String
@@ -123,6 +128,8 @@ model LedgerEntry {
   postingBatchId   String
 
   postingBatch PostingBatch @relation(fields: [postingBatchId], references: [id])
+
+  @@index([projectId, entryDate])
 }
 
 model PostingBatch {
@@ -135,6 +142,7 @@ model PostingBatch {
 }
 
 model Tenant {
+  invitations Invitation[]
   id          String              @id @default(cuid())
   name        String
   slug        String              @unique
@@ -153,18 +161,23 @@ model Tenant {
 
 model User {
   id          String             @id @default(cuid())
-  email       String             @unique
+  email       String?            @unique
+  googleSub   String?            @unique
+  phone       String?            @unique
+  sessions    LoginSession[]
   name        String
   createdAt   DateTime           @default(now())
   memberships TenantMembership[]
 }
 
 model TenantMembership {
-  id        String   @id @default(cuid())
+  id        String         @id @default(cuid())
   tenantId  String
   userId    String
   persona   String
-  createdAt DateTime @default(now())
+  active    Boolean        @default(true)
+  grants    ProjectGrant[]
+  createdAt DateTime       @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   user   User   @relation(fields: [userId], references: [id])
@@ -174,6 +187,8 @@ model TenantMembership {
 }
 
 model Project {
+  grants       ProjectGrant[]
+  approvals    ApprovalRequest[]
   id           String              @id @default(cuid())
   tenantId     String
   name         String
@@ -337,18 +352,18 @@ model CustomerMilestone {
 }
 
 model CustomerPayment {
-  id          String                      @id @default(cuid())
-  tenantId    String
-  agreementId String
-  receivedAt  DateTime
-  amount      Decimal                     @db.Decimal(18, 2)
-  reference   String?
-  paymentType CustomerPaymentType         @default(MILESTONE)
-  status      String                      @default("RECEIVED")
-  agreement   CustomerAgreement           @relation(fields: [agreementId], references: [id])
-  allocations CustomerPaymentAllocation[]
+  id             String                            @id @default(cuid())
+  tenantId       String
+  agreementId    String
+  receivedAt     DateTime
+  amount         Decimal                           @db.Decimal(18, 2)
+  reference      String?
+  paymentType    CustomerPaymentType               @default(MILESTONE)
+  status         String                            @default("RECEIVED")
+  agreement      CustomerAgreement                 @relation(fields: [agreementId], references: [id])
+  allocations    CustomerPaymentAllocation[]
   gstSettlements CustomerGstSettlementAllocation[]
-  invoice     CustomerInvoice?
+  invoice        CustomerInvoice?
 
   @@index([tenantId, agreementId, receivedAt])
 }
@@ -384,20 +399,20 @@ model CustomerPaymentAllocation {
 }
 
 model CustomerInvoice {
-  id                  String                @id @default(cuid())
+  id                  String                            @id @default(cuid())
   tenantId            String
   agreementId         String
   projectId           String
-  paymentId           String                @unique
+  paymentId           String                            @unique
   invoiceNumber       String
   financialYear       String
   issueDate           DateTime
   paymentReceiptDate  DateTime
   gstPeriod           String
-  status              CustomerInvoiceStatus @default(GENERATED)
-  gstLiabilityPending Boolean               @default(false)
-  agreement           CustomerAgreement     @relation(fields: [agreementId], references: [id])
-  payment             CustomerPayment       @relation(fields: [paymentId], references: [id])
+  status              CustomerInvoiceStatus             @default(GENERATED)
+  gstLiabilityPending Boolean                           @default(false)
+  agreement           CustomerAgreement                 @relation(fields: [agreementId], references: [id])
+  payment             CustomerPayment                   @relation(fields: [paymentId], references: [id])
   lines               CustomerInvoiceLine[]
   gstSettlements      CustomerGstSettlementAllocation[]
 
@@ -581,6 +596,8 @@ model StockMovementAllocation {
 }
 
 model AsyncOperation {
+  actorId         String?
+  projectId       String?
   id              String               @id @default(cuid())
   tenantId        String
   operationType   String
@@ -609,4 +626,79 @@ model AuditEvent {
   tenant     Tenant   @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, entityType, entityId, createdAt])
+}
+
+model LoginSession {
+  digest    String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+enum ProjectRole {
+  ACCOUNTANT
+  SITE_MANAGER
+  APPROVER
+}
+
+model ProjectGrant {
+  membershipId String
+  projectId    String
+  role         ProjectRole
+  membership   TenantMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, projectId])
+}
+
+model Invitation {
+  id        String    @id @default(cuid())
+  digest    String    @unique
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  contact   String
+  persona   String
+  grants    Json
+  invitedBy String?
+  expiresAt DateTime
+  claimedAt DateTime?
+  revokedAt DateTime?
+
+  @@index([tenantId, contact])
+}
+
+model LoginChallenge {
+  digest     String    @id
+  phone      String?
+  ipHash     String
+  providerId String?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  @@index([phone, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model ApprovalRequest {
+  id            String        @id @default(cuid())
+  projectId     String
+  project       Project       @relation(fields: [projectId], references: [id])
+  kind          String
+  payload       Json
+  submittedBy   String
+  submitterName String
+  role          String
+  createdAt     DateTime      @default(now())
+  status        StagingStatus @default(SUBMITTED)
+  decidedBy     String?
+  decidedAt     DateTime?
+  comment       String?
+
+  @@index([projectId, status, createdAt])
 }

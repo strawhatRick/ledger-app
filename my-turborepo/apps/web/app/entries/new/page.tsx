@@ -30,38 +30,48 @@ import { steelStone } from "../../theme/steelStoneTheme";
 const steps = ["Basic Info", "Financials", "Details"];
 
 export default function NewEntryPage() {
-  const { projectId, activeProjectName, addEntry, notify } = useAppState();
+  const { projectId, activeProjectName, persona, notify } = useAppState();
   const [activeStep, setActiveStep] = useState(0);
-  const [vendorName, setVendorName] = useState(vendors[0]?.name ?? "");
+  const [vendorName, setVendorName] = useState("");
   const [category, setCategory] = useState(categories[2]?.code ?? "03-0000");
   const [entryType, setEntryType] = useState<EntryType>("EXPENSE");
   const [costType, setCostType] = useState<CostType>("MATERIAL");
-  const [amount, setAmount] = useState("1000");
+  const [amount, setAmount] = useState("");
   const [entryDate, setEntryDate] = useState<Dayjs | null>(dayjs());
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (activeStep !== 2 || busy) return;
     setBusy(true);
     try {
       const entry = await createAndSubmitEntry({
         projectId,
+        notes: notes.trim(),
         partyId: vendorName.toLowerCase().replaceAll(" ", "-") || "vendor",
         vendorName,
         ledgerCategoryId: category,
         entryType,
         costType,
         amount: Number(amount),
-        entryDate: entryDate?.format("YYYY-MM-DD") ?? dayjs().format("YYYY-MM-DD"),
+        entryDate:
+          entryDate?.format("YYYY-MM-DD") ?? dayjs().format("YYYY-MM-DD"),
       });
-      addEntry(entry);
-      notify("Entry submitted for approval", "success");
+      notify(
+        entry.status === "APPROVED"
+          ? "Entry posted to the ledger"
+          : "Entry submitted for approval",
+        "success",
+      );
       setActiveStep(0);
-      setAmount("1000");
+      setAmount("");
       setNotes("");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Failed to submit entry", "error");
+      notify(
+        error instanceof Error ? error.message : "Failed to submit entry",
+        "error",
+      );
     } finally {
       setBusy(false);
     }
@@ -69,7 +79,15 @@ export default function NewEntryPage() {
 
   return (
     <AppShell>
-      <Card sx={{ maxWidth: 980, mx: "auto", mt: 3, position: "relative", overflow: "hidden" }}>
+      <Card
+        sx={{
+          maxWidth: 980,
+          mx: "auto",
+          mt: 3,
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
         <Box sx={{ height: 4, bgcolor: "primary.main" }} />
         <CardContent sx={{ p: { xs: 3, md: 5 } }}>
           <Box sx={{ pb: 3, mb: 4, borderBottom: 1, borderColor: "divider" }}>
@@ -90,17 +108,27 @@ export default function NewEntryPage() {
           <Box component="form" onSubmit={submit}>
             {activeStep === 0 ? (
               <Stack spacing={3}>
-                <Typography variant="h3"><Info color="primary" /> Project Details</Typography>
+                <Typography variant="h3">
+                  <Info color="primary" /> Project Details
+                </Typography>
                 <Grid container spacing={3}>
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <TextField label="Project" value={activeProjectName} fullWidth disabled />
+                    <TextField
+                      label="Project"
+                      value={activeProjectName}
+                      fullWidth
+                      disabled
+                    />
                   </Grid>
                   <Grid size={{ xs: 12, md: 6 }}>
                     <Autocomplete
                       options={vendors.map((vendor) => vendor.name)}
-                      value={vendorName}
-                      onChange={(_, value) => setVendorName(value ?? "")}
-                      renderInput={(params) => <TextField {...params} label="Vendor / Contractor" />}
+                      freeSolo
+                      inputValue={vendorName}
+                      onInputChange={(_, value) => setVendorName(value)}
+                      renderInput={(params) => (
+                        <TextField {...params} label="Vendor / Contractor" />
+                      )}
                     />
                   </Grid>
                   <Grid size={{ xs: 12, md: 6 }}>
@@ -123,15 +151,21 @@ export default function NewEntryPage() {
             ) : null}
             {activeStep === 1 ? (
               <Stack spacing={3}>
-                <Typography variant="h3"><Payments color="primary" /> Financial Metrics</Typography>
+                <Typography variant="h3">
+                  <Payments color="primary" /> Financial Metrics
+                </Typography>
                 <Grid container spacing={3}>
                   <Grid size={{ xs: 12, md: 6 }}>
-                    <Typography sx={{ mb: 1, fontWeight: 700 }}>Entry Type</Typography>
+                    <Typography sx={{ mb: 1, fontWeight: 700 }}>
+                      Entry Type
+                    </Typography>
                     <Stack direction="row" spacing={2}>
                       {(["EXPENSE", "INCOME"] as EntryType[]).map((type) => (
                         <Button
                           key={type}
-                          variant={entryType === type ? "contained" : "outlined"}
+                          variant={
+                            entryType === type ? "contained" : "outlined"
+                          }
                           onClick={() => setEntryType(type)}
                           startIcon={<Radio checked={entryType === type} />}
                           fullWidth
@@ -154,7 +188,9 @@ export default function NewEntryPage() {
                       label="Cost Type"
                       select
                       value={costType}
-                      onChange={(event) => setCostType(event.target.value as CostType)}
+                      onChange={(event) =>
+                        setCostType(event.target.value as CostType)
+                      }
                       fullWidth
                     >
                       <MenuItem value="MATERIAL">Materials</MenuItem>
@@ -176,13 +212,16 @@ export default function NewEntryPage() {
             ) : null}
             {activeStep === 2 ? (
               <Stack spacing={3}>
-                <Typography variant="h3"><Description color="primary" /> Supporting Details</Typography>
+                <Typography variant="h3">
+                  <Description color="primary" /> Supporting Details
+                </Typography>
                 <TextField
                   label="Description / Notes"
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   multiline
                   minRows={4}
+                  slotProps={{ htmlInput: { maxLength: 300 } }}
                   fullWidth
                 />
                 <Box
@@ -197,24 +236,55 @@ export default function NewEntryPage() {
                   }}
                 >
                   <CloudUpload color="primary" sx={{ fontSize: 44 }} />
-                  <Typography sx={{ fontWeight: 700 }}>Attachment placeholder</Typography>
-                  <Typography color="text.secondary">File upload is UI-only in this pass.</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>
+                    Attachment placeholder
+                  </Typography>
+                  <Typography color="text.secondary">
+                    File upload is UI-only in this pass.
+                  </Typography>
                 </Box>
               </Stack>
             ) : null}
-            <Stack direction="row" sx={{ mt: 5, pt: 3, borderTop: 1, borderColor: "divider", justifyContent: "space-between" }}>
-              <Button color="inherit">Cancel</Button>
+            <Stack
+              direction="row"
+              sx={{
+                mt: 5,
+                pt: 3,
+                borderTop: 1,
+                borderColor: "divider",
+                justifyContent: "space-between",
+              }}
+            >
+              <Button color="inherit" href="/">
+                Cancel
+              </Button>
               <Stack direction="row" spacing={2}>
-                {activeStep > 0 ? <Button variant="outlined" onClick={() => setActiveStep((step) => step - 1)}>Back</Button> : null}
+                {activeStep > 0 ? (
+                  <Button
+                    variant="outlined"
+                    onClick={() => setActiveStep((step) => step - 1)}
+                  >
+                    Back
+                  </Button>
+                ) : null}
                 {activeStep < steps.length - 1 ? (
-                  <Button variant="contained" onClick={() => setActiveStep((step) => step + 1)}>Next Step</Button>
+                  <Button
+                    variant="contained"
+                    disabled={
+                      !vendorName.trim() ||
+                      (activeStep === 1 &&
+                        (!entryDate?.isValid() || !(Number(amount) > 0)))
+                    }
+                    onClick={() => setActiveStep((step) => step + 1)}
+                  >
+                    Next Step
+                  </Button>
                 ) : (
                   <>
-                    <Button variant="outlined" disabled={busy} onClick={() => notify("Draft saved in UI session", "info")}>
-                      Save Draft
-                    </Button>
                     <Button type="submit" variant="contained" disabled={busy}>
-                      Submit for Approval
+                      {persona === "Site Manager"
+                        ? "Submit for approval"
+                        : "Post entry"}
                     </Button>
                   </>
                 )}

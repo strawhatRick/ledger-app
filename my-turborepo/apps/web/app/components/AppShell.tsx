@@ -21,6 +21,7 @@ import {
 import {
   AppBar,
   Avatar,
+  Button,
   Box,
   Divider,
   Drawer,
@@ -43,7 +44,6 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useState } from "react";
-import { personas, projects, tenants } from "../lib/mockData";
 import { useAppState } from "../state/AppState";
 import { steelStone } from "../theme/steelStoneTheme";
 
@@ -51,7 +51,11 @@ const drawerWidth = 256;
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: <Dashboard /> },
-  { href: "/customers/payments", label: "Customer Payments", icon: <AccountBalanceWallet /> },
+  {
+    href: "/customers/payments",
+    label: "Customer Payments",
+    icon: <AccountBalanceWallet />,
+  },
   { href: "/entries/new", label: "Entries", icon: <EditNote /> },
   { href: "/approvals", label: "Approvals", icon: <FactCheck /> },
   { href: "/ledger", label: "Ledger", icon: <AccountBalance /> },
@@ -65,79 +69,127 @@ const navItems = [
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { tenantId, projectId, persona, setTenantId, setProjectId, setPersona } = useAppState();
+  const {
+    tenantId,
+    projectId,
+    persona,
+    setTenantId,
+    setProjectId,
+    tenants,
+    projects,
+    allowed,
+    signOut,
+  } = useAppState();
 
   return (
     <Stack sx={{ height: "100%", bgcolor: steelStone.surfaceContainerLow }}>
-      <Stack direction="row" spacing={1.5} sx={{ px: 2.5, py: 3, alignItems: "center" }}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ px: 2.5, py: 3, alignItems: "center" }}
+      >
         <Avatar sx={{ bgcolor: "primary.main", fontWeight: 900 }}>CF</Avatar>
         <Box>
           <Typography variant="h3" color="primary" sx={{ lineHeight: 1 }}>
             ConstructFin
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontWeight: 800 }}
+          >
             Project Finance
           </Typography>
         </Box>
       </Stack>
-      <Stack spacing={1} sx={{ px: 2, pb: 2, display: { xs: "flex", lg: "none" } }}>
-        <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 800 }}>
+      <Stack
+        spacing={1}
+        sx={{ px: 2, pb: 2, display: { xs: "flex", lg: "none" } }}
+      >
+        <Typography
+          variant="overline"
+          color="text.secondary"
+          sx={{ fontWeight: 800 }}
+        >
           Workspace context
         </Typography>
         <FormControl size="small" fullWidth>
-          <Select aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-            {projects.map((project) => <MenuItem key={project.id} value={project.id}>{project.name}</MenuItem>)}
+          <Select
+            aria-label="Project"
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+          >
+            {projects.map((project) => (
+              <MenuItem key={project.id} value={project.id}>
+                {project.name}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
         <FormControl size="small" fullWidth>
-          <Select aria-label="Company" value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
-            {tenants.map((tenant) => <MenuItem key={tenant.id} value={tenant.id}>{tenant.name}</MenuItem>)}
+          <Select
+            aria-label="Company"
+            value={tenantId}
+            onChange={(event) => setTenantId(event.target.value)}
+          >
+            {tenants.map((tenant) => (
+              <MenuItem key={tenant.id} value={tenant.id}>
+                {tenant.name}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
-        <FormControl size="small" fullWidth>
-          <Select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)}>
-            {personas.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
-          </Select>
-        </FormControl>
+        <Typography>{persona}</Typography>
       </Stack>
       <List sx={{ px: 1.5, flex: 1 }}>
-        {navItems.map((item) => {
-          const selected = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <ListItemButton
-              key={item.href}
-              component={Link}
-              href={item.href}
-              selected={selected}
-              onClick={onNavigate}
-              sx={{
-                borderRadius: 2,
-                mb: 0.5,
-                "&.Mui-selected": {
-                  bgcolor: item.href === "/vendors" || item.href === "/categories"
-                    ? "secondary.main"
-                    : "primary.main",
-                  color: item.href === "/vendors" || item.href === "/categories"
-                    ? "secondary.contrastText"
-                    : "primary.contrastText",
-                },
-                "&.Mui-selected .MuiListItemIcon-root": { color: "inherit" },
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.label} />
-            </ListItemButton>
-          );
-        })}
+        {navItems
+          .filter((item) => allowed(item.href))
+          .map((item) => {
+            const selected = pathname === item.href;
+            return (
+              <ListItemButton
+                key={item.href}
+                component={Link}
+                href={item.href}
+                selected={selected}
+                onClick={onNavigate}
+                sx={{
+                  borderRadius: 2,
+                  mb: 0.5,
+                  "&.Mui-selected": {
+                    bgcolor:
+                      item.href === "/vendors" || item.href === "/categories"
+                        ? "secondary.main"
+                        : "primary.main",
+                    color:
+                      item.href === "/vendors" || item.href === "/categories"
+                        ? "secondary.contrastText"
+                        : "primary.contrastText",
+                  },
+                  "&.Mui-selected .MuiListItemIcon-root": { color: "inherit" },
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
+                <ListItemText primary={item.label} />
+              </ListItemButton>
+            );
+          })}
       </List>
       <Divider />
       <List sx={{ px: 1.5, py: 2 }}>
-        <ListItemButton component={Link} href="/settings" sx={{ borderRadius: 2 }}>
+        <ListItemButton
+          component={Link}
+          href="/settings"
+          sx={{ borderRadius: 2 }}
+        >
           <ListItemIcon sx={{ minWidth: 40 }}>
             <Settings />
           </ListItemIcon>
           <ListItemText primary="Settings" />
         </ListItemButton>
+        <Button fullWidth onClick={signOut}>
+          Sign out
+        </Button>
       </List>
     </Stack>
   );
@@ -153,13 +205,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     persona,
     setTenantId,
     setProjectId,
-    setPersona,
+    tenants,
+    projects,
+    user,
     activeTenantName,
     activeProjectName,
   } = useAppState();
 
   return (
-    <Box sx={{ minHeight: "100vh", display: "flex", bgcolor: "background.default" }}>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        display: "flex",
+        bgcolor: "background.default",
+      }}
+    >
       <AppBar
         position="fixed"
         color="inherit"
@@ -173,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <Toolbar sx={{ gap: 2 }}>
           {mobile ? (
-            <IconButton onClick={() => setOpen(true)}>
+            <IconButton aria-label="Navigation" onClick={() => setOpen(true)}>
               <MenuIcon />
             </IconButton>
           ) : null}
@@ -192,9 +252,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             }}
           />
           <Box sx={{ flex: 1 }} />
-          <Stack direction="row" spacing={1.5} sx={{ display: { xs: "none", lg: "flex" }, alignItems: "center" }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            sx={{ display: { xs: "none", lg: "flex" }, alignItems: "center" }}
+          >
             <FormControl size="small" sx={{ minWidth: 190 }}>
-              <Select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+              <Select
+                value={projectId}
+                onChange={(event) => setProjectId(event.target.value)}
+              >
                 {projects.map((project) => (
                   <MenuItem key={project.id} value={project.id}>
                     {project.name}
@@ -203,7 +270,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Select>
             </FormControl>
             <FormControl size="small" sx={{ minWidth: 210 }}>
-              <Select value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+              <Select
+                value={tenantId}
+                onChange={(event) => setTenantId(event.target.value)}
+              >
                 {tenants.map((tenant) => (
                   <MenuItem key={tenant.id} value={tenant.id}>
                     {tenant.name}
@@ -211,15 +281,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ))}
               </Select>
             </FormControl>
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <Select value={persona} onChange={(event) => setPersona(event.target.value)}>
-                {personas.map((item) => (
-                  <MenuItem key={item} value={item}>
-                    {item}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <Typography sx={{ fontWeight: 700 }}>{persona}</Typography>
           </Stack>
           <IconButton aria-label="Notifications">
             <NotificationsNone />
@@ -228,7 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <HelpOutlined />
           </IconButton>
           <Avatar sx={{ bgcolor: "primary.main", width: 34, height: 34 }}>
-            {persona.slice(0, 1)}
+            {user.name.slice(0, 1)}
           </Avatar>
         </Toolbar>
       </AppBar>
@@ -238,7 +300,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         open={mobile ? open : true}
         onClose={() => setOpen(false)}
         sx={{
-          width: drawerWidth,
+          width: mobile ? 0 : drawerWidth,
           flexShrink: 0,
           "& .MuiDrawer-paper": {
             width: drawerWidth,
@@ -258,12 +320,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           flex: 1,
           minWidth: 0,
           pt: "64px",
-          ml: mobile ? 0 : `${drawerWidth}px`,
         }}
       >
-        <Box sx={{ px: { xs: 2, md: 4 }, py: { xs: 2, md: 4 }, maxWidth: 1440, mx: "auto" }}>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>
-            {activeTenantName} / {activeProjectName} / UI-level persona: {persona}
+        <Box
+          sx={{
+            px: { xs: 2, md: 4 },
+            py: { xs: 2, md: 4 },
+            maxWidth: 1440,
+            mx: "auto",
+          }}
+        >
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ fontWeight: 800 }}
+          >
+            {activeTenantName} / {activeProjectName} / {persona}
           </Typography>
           {children}
         </Box>

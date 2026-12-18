@@ -16,6 +16,8 @@ export type OperationResult<T> = {
 };
 
 type OperationInput = {
+  actorId?: string;
+  projectId?: string;
   tenantId: string;
   operationType: string;
   idempotencyKey: string;
@@ -30,6 +32,8 @@ export async function runIdempotentOperation<T>(
   try {
     operation = await prisma.asyncOperation.create({
       data: {
+        actorId: input.actorId,
+        projectId: input.projectId,
         tenantId: input.tenantId,
         operationType: input.operationType,
         idempotencyKey: input.idempotencyKey,
@@ -38,7 +42,10 @@ export async function runIdempotentOperation<T>(
       },
     });
   } catch (error) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    if (
+      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+      error.code !== "P2002"
+    ) {
       throw error;
     }
     operation = await prisma.asyncOperation.findUniqueOrThrow({

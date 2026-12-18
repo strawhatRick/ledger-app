@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts",
+    "provision": "tsx src/provision.ts",
     "seed:dev": "tsx src/dev-seed.ts",
     "build": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
@@ -13,7 +14,8 @@
   "dependencies": {
     "@ledger/engine": "*",
     "@prisma/client": "^6.19.2",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "google-auth-library": "^11.4.1"
   },
   "devDependencies": {
     "@repo/eslint-config": "*",

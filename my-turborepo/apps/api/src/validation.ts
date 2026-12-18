@@ -178,12 +178,16 @@ export function parseGstDeclarationBody(body: unknown): GstDeclarationRequest {
   };
 }
 
-export function parseCustomerPaymentBody(body: unknown): CustomerPaymentRequest {
+export function parseCustomerPaymentBody(
+  body: unknown,
+): CustomerPaymentRequest {
   const parsedBody = asRecord(body, "body");
   const amount = parsedBody.amount;
   if (
     !(
-      (typeof amount === "string" && /^\d+(\.\d{1,2})?$/.test(amount)) ||
+      (typeof amount === "string" &&
+        Number(amount) > 0 &&
+        /^\d+(\.\d{1,2})?$/.test(amount)) ||
       (typeof amount === "number" && Number.isFinite(amount) && amount > 0)
     )
   ) {
@@ -203,6 +207,7 @@ export function parseCustomerPaymentBody(body: unknown): CustomerPaymentRequest 
       if (
         !(
           (typeof allocationAmount === "string" &&
+            Number(allocationAmount) > 0 &&
             /^\d+(\.\d{1,2})?$/.test(allocationAmount)) ||
           (typeof allocationAmount === "number" &&
             Number.isFinite(allocationAmount) &&
@@ -247,7 +252,9 @@ function asMoneyString(
 ): string {
   if (
     !(
-      (typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value)) ||
+      (typeof value === "string" &&
+        (allowZero || Number(value) > 0) &&
+        /^\d+(\.\d{1,2})?$/.test(value)) ||
       (typeof value === "number" &&
         Number.isFinite(value) &&
         (allowZero ? value >= 0 : value > 0))
@@ -312,7 +319,11 @@ export function parseVendorInvoiceBody(body: unknown): VendorInvoiceRequest {
     parsedBody.taxTreatment,
     "taxTreatment",
   );
-  if (!TAX_TREATMENTS.includes(taxTreatment as VendorInvoiceRequest["taxTreatment"])) {
+  if (
+    !TAX_TREATMENTS.includes(
+      taxTreatment as VendorInvoiceRequest["taxTreatment"],
+    )
+  ) {
     throw new ValidationError(
       `taxTreatment must be one of: ${TAX_TREATMENTS.join(", ")}`,
     );
@@ -393,7 +404,9 @@ export function parseStockLocationBody(body: unknown): StockLocationRequest {
 function asQuantityString(value: unknown, field: string): string {
   if (
     !(
-      (typeof value === "string" && /^\d+(\.\d{1,3})?$/.test(value)) ||
+      (typeof value === "string" &&
+        Number(value) > 0 &&
+        /^\d+(\.\d{1,3})?$/.test(value)) ||
       (typeof value === "number" && Number.isFinite(value) && value > 0)
     )
   ) {
@@ -475,7 +488,10 @@ export function parseStockTransferBody(body: unknown): StockTransferRequest {
 
 export function parseStockAdjustmentBody(
   body: unknown,
-): StockConsumptionRequest & { direction: "INCREASE" | "DECREASE"; unitCost?: string } {
+): StockConsumptionRequest & {
+  direction: "INCREASE" | "DECREASE";
+  unitCost?: string;
+} {
   const parsedBody = asRecord(body, "body");
   const direction = asRequiredString(parsedBody.direction, "direction");
   if (direction !== "INCREASE" && direction !== "DECREASE") {

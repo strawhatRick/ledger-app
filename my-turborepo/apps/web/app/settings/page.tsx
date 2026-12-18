@@ -1,31 +1,38 @@
 "use client";
-
-import { Box, Card, CardContent, Stack, Typography } from "@mui/material";
+import { Button, Card, Stack, Typography } from "@mui/material";
 import { AppShell } from "../components/AppShell";
+import { LoginMethods } from "../components/LoginMethods";
 import { useAppState } from "../state/AppState";
-
-export default function SettingsPage() {
-  const { activeTenantName, activeProjectName, persona } = useAppState();
-
+export default function Settings() {
+  const { session, user, signOut, persona } = useAppState();
   return (
     <AppShell>
-      <Box sx={{ mt: 2, mb: 4 }}>
-        <Typography variant="h1" sx={{ fontSize: { xs: 36, md: 42 } }}>Settings</Typography>
-        <Typography color="text.secondary">Review the current UI session context.</Typography>
-      </Box>
-      <Card sx={{ maxWidth: 720 }}>
-        <CardContent>
+      <Stack spacing={3} sx={{ maxWidth: 520, my: 3 }}>
+        <Typography variant="h1">My account</Typography>
+        <Card sx={{ p: 3 }}>
           <Stack spacing={2}>
-            <Typography variant="h2">Demo session</Typography>
-            <Typography><strong>Tenant:</strong> {activeTenantName}</Typography>
-            <Typography><strong>Project:</strong> {activeProjectName}</Typography>
-            <Typography><strong>Persona:</strong> {persona}</Typography>
-            <Typography color="text.secondary">
-              Tenant isolation, authentication, and permission enforcement will be connected to the backend in a later phase.
-            </Typography>
+            <Typography variant="h3">{user.name}</Typography>
+            <Typography>Project role: {persona}</Typography>
+            <Typography>Google: {user.email || "Not linked"}</Typography>
+            <Typography>Mobile: {user.phone || "Not linked"}</Typography>
+            <Button variant="outlined" onClick={signOut}>
+              Sign out
+            </Button>
           </Stack>
-        </CardContent>
-      </Card>
+        </Card>
+        {(!user.phone || !user.email) && (
+          <Card sx={{ p: 3 }}>
+            <Stack spacing={2}>
+              <Typography variant="h3">Link another login</Typography>
+              <Typography>
+                Verify a second login within five minutes of signing in. Linking
+                signs out other sessions.
+              </Typography>
+              <LoginMethods session={session} link />
+            </Stack>
+          </Card>
+        )}
+      </Stack>
     </AppShell>
   );
 }

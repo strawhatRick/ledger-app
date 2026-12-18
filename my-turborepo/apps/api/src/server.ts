@@ -1,3 +1,4 @@
+import "./env";
 import { createDefaultApp } from "./app";
 
 const app = createDefaultApp();

@@ -1,17 +1,15 @@
 "use client";
-
-import { CheckCircle, Close, FilterList, MoreVert, Warning } from "@mui/icons-material";
+import { useState, useEffect } from "react";
 import {
-  Avatar,
+  Alert,
   Box,
   Button,
   Card,
-  CardContent,
-  Checkbox,
+  Chip,
   Drawer,
-  IconButton,
-  LinearProgress,
   Stack,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -20,194 +18,236 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useState } from "react";
 import { AppShell } from "../components/AppShell";
-import { StatusChip } from "../components/StatusChip";
-import { approveEntry, createPostingBatch } from "../lib/api";
-import type { ApprovalRow } from "../lib/types";
-import { useAppState } from "../state/AppState";
+import { labels, useAppState, type Role } from "../state/AppState";
+import { requestJson } from "../lib/api";
 
-export default function ApprovalsPage() {
-  const { approvals, projectId, postingBatchId, markApproved, setPostingBatchId, notify } = useAppState();
-  const [selected, setSelected] = useState<ApprovalRow | null>(null);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function onApprove() {
-    if (!selected?.realEntryId) {
-      notify("Mock approval reviewed. Create a new entry to approve against the live backend.", "info");
-      setSelected(null);
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const batchId = postingBatchId || (await createPostingBatch(projectId, "UI Approval Batch")).id;
-      setPostingBatchId(batchId);
-      await approveEntry(selected.realEntryId, batchId);
-      markApproved(selected.realEntryId, batchId);
-      notify("Entry approved into the official ledger", "success");
-      setSelected(null);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Failed to approve entry", "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <AppShell>
-      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="h1" sx={{ fontSize: { xs: 36, md: 42 } }}>Pending Approvals</Typography>
-          <Typography color="text.secondary">Review and manage structural and material requisitions.</Typography>
-        </Box>
-        <Stack direction="row" spacing={2}>
-          <TextField placeholder="Search entries..." />
-          <Button variant="outlined" startIcon={<FilterList />}>Filter</Button>
-        </Stack>
-      </Stack>
-
-      <Card>
-        <CardContent sx={{ p: 0 }}>
-          <Box sx={{ overflowX: "auto" }}>
-            <Table sx={{ minWidth: 900 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell padding="checkbox"><Checkbox /></TableCell>
-                  <TableCell>Submitter</TableCell>
-                  <TableCell>Project / Category</TableCell>
-                  <TableCell>Vendor</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell align="center">Risk Marker</TableCell>
-                  <TableCell align="right">Actions</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {approvals.map((row) => (
-                  <TableRow hover key={row.id} onClick={() => setSelected(row)} sx={{ cursor: "pointer" }}>
-                    <TableCell padding="checkbox"><Checkbox /></TableCell>
-                    <TableCell>
-                      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                        <Avatar sx={{ bgcolor: row.risk === "High Value" ? "primary.main" : "secondary.main" }}>
-                          {row.submitter.replace(".", "").split(" ").map((part) => part[0]).join("")}
-                        </Avatar>
-                        <Box>
-                          <Typography>{row.submitter}</Typography>
-                          <Typography variant="body2" color="text.secondary">{row.role}</Typography>
-                        </Box>
-                      </Stack>
-                    </TableCell>
-                    <TableCell>
-                      <Typography>{row.project}</Typography>
-                      <Typography variant="body2" color="text.secondary">{row.category}</Typography>
-                    </TableCell>
-                    <TableCell>{row.vendor}</TableCell>
-                    <TableCell align="right" sx={{ fontFamily: "var(--font-geist-mono)", fontWeight: 800 }}>
-                      ${row.amount.toLocaleString()}
-                    </TableCell>
-                    <TableCell align="center">
-                      <StatusChip label={row.risk === "High Value" ? "High Value" : "Standard"} />
-                    </TableCell>
-                    <TableCell align="right">
-                      <IconButton onClick={(event) => event.stopPropagation()}><MoreVert /></IconButton>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-          <Stack direction="row" sx={{ p: 2, bgcolor: "background.default", borderTop: 1, borderColor: "divider", justifyContent: "space-between" }}>
-            <Typography>Showing 1-{approvals.length} of {approvals.length + 39} entries</Typography>
-            <Typography color="text.secondary">Rows per page: 10</Typography>
-          </Stack>
-        </CardContent>
-      </Card>
-
-      <Drawer anchor="right" open={Boolean(selected)} onClose={() => setSelected(null)} slotProps={{ paper: { sx: { width: { xs: "100%", md: 500 } } } }}>
-        {selected ? (
-          <Stack sx={{ height: "100%" }}>
-            <Stack direction="row" sx={{ p: 3, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
-              <Box>
-                <Typography variant="caption" sx={{ fontWeight: 800 }}>{selected.id} · Pending</Typography>
-                <Typography variant="h3">{selected.category} Order</Typography>
-              </Box>
-              <IconButton onClick={() => setSelected(null)}><Close /></IconButton>
-            </Stack>
-            <Stack spacing={3} sx={{ p: 3, flex: 1, overflowY: "auto" }}>
-              <Card>
-                <CardContent>
-                  <Stack direction="row" sx={{ justifyContent: "space-between" }}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>Requested Amount</Typography>
-                      <Typography variant="h3" sx={{ fontFamily: "var(--font-geist-mono)" }}>
-                        ${selected.amount.toLocaleString()}
-                      </Typography>
-                    </Box>
-                    <StatusChip label={selected.risk} />
-                  </Stack>
-                </CardContent>
-              </Card>
-              <Box>
-                <Typography variant="h3" sx={{ mb: 2 }}>Requisition Details</Typography>
-                <GridLike rows={[
-                  ["Project", selected.project],
-                  ["Vendor", selected.vendor],
-                  ["Submitted By", selected.submitter],
-                  ["Role", selected.role],
-                ]} />
-              </Box>
-              <Box>
-                <Typography variant="h3" sx={{ mb: 2 }}>Budget Impact</Typography>
-                <Card>
-                  <CardContent>
-                    <Stack direction="row" sx={{ justifyContent: "space-between" }}>
-                      <Typography>Category Budget: Concrete</Typography>
-                      <Typography sx={{ fontWeight: 800 }}>Remaining After: $110,500</Typography>
-                    </Stack>
-                    <LinearProgress variant="determinate" value={77} color={selected.risk === "High Value" ? "secondary" : "primary"} sx={{ mt: 2, height: 14, borderRadius: 1 }} />
-                  </CardContent>
-                </Card>
-              </Box>
-              <Box>
-                <Typography variant="h3" sx={{ mb: 1 }}>Submitter Notes</Typography>
-                <Typography color="text.secondary" sx={{ bgcolor: "background.paper", p: 2, border: 1, borderColor: "divider", borderRadius: 1 }}>
-                  “{selected.notes}”
-                </Typography>
-              </Box>
-              <TextField
-                label="Reviewer Comments"
-                value={comment}
-                onChange={(event) => setComment(event.target.value)}
-                multiline
-                minRows={4}
-                fullWidth
-              />
-            </Stack>
-            <Stack direction="row" spacing={2} sx={{ p: 3, borderTop: 1, borderColor: "divider", justifyContent: "flex-end" }}>
-              <Button color="error" variant="outlined" startIcon={<Warning />} onClick={() => notify("Rejection is UI-only in this pass", "warning")}>
-                Reject
-              </Button>
-              <Button variant="contained" startIcon={<CheckCircle />} disabled={busy} onClick={onApprove}>
-                Approve
-              </Button>
-            </Stack>
-          </Stack>
-        ) : null}
-      </Drawer>
-    </AppShell>
+type Review = {
+  id: string;
+  kind: string;
+  role: Role;
+  submitterName: string;
+  createdAt: string;
+  decidedAt?: string;
+  comment?: string;
+  status: "SUBMITTED" | "APPROVED" | "REJECTED";
+  payload: Record<string, unknown>;
+  canDecide: boolean;
+};
+function summary(row: Review) {
+  const p = row.payload;
+  return String(
+    p.vendorName || p.stockItemId || p.agreementId || p.invoiceNumber || "",
   );
 }
-
-function GridLike({ rows }: { rows: Array<[string, string]> }) {
+export default function Approvals() {
+  const { notify, persona, isOperationBusy, runOperation, setProfitLoss } =
+    useAppState();
+  const [rows, setRows] = useState<Review[]>();
+  const [selected, setSelected] = useState<Review>();
+  const [comment, setComment] = useState("");
+  const [tab, setTab] = useState(0);
+  const [revision, reload] = useState(0);
+  const busy = isOperationBusy("review");
+  useEffect(() => {
+    let current = true;
+    requestJson<Review[]>("/approvals", "GET")
+      .then((next) => {
+        if (current) setRows(next);
+      })
+      .catch(() => notify("Could not load approvals", "error"));
+    return () => {
+      current = false;
+    };
+  }, [notify, revision]);
+  async function decide(action: "approve" | "reject") {
+    if (!selected) return;
+    try {
+      await runOperation("review", () =>
+        requestJson("/approvals/" + selected.id + "/" + action, "POST", {
+          comment: comment.trim(),
+        }),
+      );
+      notify(
+        action === "approve" ? "Approved and posted" : "Request rejected",
+        "success",
+      );
+      setProfitLoss(null);
+      setSelected(undefined);
+      reload((n) => n + 1);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Unable to decide", "error");
+    }
+  }
+  const visible = rows?.filter(
+    (r) => (r.status === "SUBMITTED") === (tab === 0),
+  );
   return (
-    <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
-      {rows.map(([label, value]) => (
-        <Box key={label}>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800 }}>{label}</Typography>
-          <Typography>{value}</Typography>
-        </Box>
-      ))}
-    </Box>
+    <AppShell>
+      <Stack spacing={2} sx={{ mt: 3 }}>
+        <Stack direction="row" sx={{ justifyContent: "space-between" }}>
+          <Typography variant="h1">
+            {["Owner", "Approver"].includes(persona)
+              ? "Approvals"
+              : "My submissions"}
+          </Typography>
+          <Button onClick={() => reload((n) => n + 1)}>Refresh</Button>
+        </Stack>
+        <Tabs value={tab} onChange={(_, value) => setTab(value)}>
+          <Tab label="Pending" />
+          <Tab label="History" />
+        </Tabs>
+        <Card sx={{ overflowX: "auto" }}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                {[
+                  "Submitter",
+                  "Request",
+                  "Amount / quantity",
+                  "Reviewer",
+                  "Status",
+                  "",
+                ].map((h) => (
+                  <TableCell key={h}>{h}</TableCell>
+                ))}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visible?.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>
+                    {row.submitterName}
+                    <Typography variant="body2">{labels[row.role]}</Typography>
+                  </TableCell>
+                  <TableCell>
+                    {row.kind}
+                    <Typography variant="body2">{summary(row)}</Typography>
+                  </TableCell>
+                  <TableCell>
+                    {row.payload.quantity
+                      ? "Qty " + row.payload.quantity
+                      : row.payload.amount || row.payload.totalAmount
+                        ? "INR " +
+                          (row.payload.amount || row.payload.totalAmount)
+                        : "See details"}
+                    {Number(row.payload.amount ?? row.payload.totalAmount) >=
+                      100000 && (
+                      <Chip size="small" color="warning" label="High value" />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {row.role === "SITE_MANAGER"
+                      ? "Approver or Owner"
+                      : "Owner"}
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={row.status}
+                      color={
+                        row.status === "SUBMITTED"
+                          ? "warning"
+                          : row.status === "APPROVED"
+                            ? "success"
+                            : "error"
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      onClick={() => {
+                        setSelected(row);
+                        setComment("");
+                      }}
+                    >
+                      {row.canDecide ? "Review" : "Details"}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {!visible?.length && (
+            <Typography sx={{ p: 3 }}>
+              {rows ? "No requests in this view." : "Loading requests..."}
+            </Typography>
+          )}
+        </Card>
+      </Stack>
+      <Drawer
+        open={Boolean(selected)}
+        anchor="right"
+        onClose={() => !busy && setSelected(undefined)}
+      >
+        {selected && (
+          <Stack
+            spacing={2}
+            sx={{ width: "min(460px,100vw)", p: 3, overflowWrap: "anywhere" }}
+          >
+            <Typography variant="h2">{selected.kind}</Typography>
+            <Typography>
+              {selected.submitterName} ·{" "}
+              {new Date(selected.createdAt).toLocaleString()}
+            </Typography>
+            {Object.entries(selected.payload)
+              .filter(
+                ([key, value]) =>
+                  value !== null &&
+                  ![
+                    "creatorRole",
+                    "createdBy",
+                    "status",
+                    "projectId",
+                    "tenantId",
+                  ].includes(key),
+              )
+              .map(([key, value]) => (
+                <Box key={key}>
+                  <Typography variant="caption" color="text.secondary">
+                    {key.replace(/[A-Z]/g, (c) => " " + c).toUpperCase()}
+                  </Typography>
+                  <Typography>
+                    {typeof value === "object"
+                      ? JSON.stringify(value)
+                      : String(value)}
+                  </Typography>
+                </Box>
+              ))}
+            {selected.comment && (
+              <Alert severity="info">{selected.comment}</Alert>
+            )}
+            {selected.canDecide && (
+              <>
+                <TextField
+                  multiline
+                  label="Comment (required to reject)"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+                <Button
+                  variant="contained"
+                  disabled={busy}
+                  onClick={() => decide("approve")}
+                >
+                  Approve and post
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  disabled={busy || !comment.trim()}
+                  onClick={() => decide("reject")}
+                >
+                  Reject
+                </Button>
+              </>
+            )}
+            <Button disabled={busy} onClick={() => setSelected(undefined)}>
+              Close
+            </Button>
+          </Stack>
+        )}
+      </Drawer>
+    </AppShell>
   );
 }

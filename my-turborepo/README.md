@@ -1,3 +1,5 @@
+See [ConstructFin authentication and first-company setup](AUTH.md) before starting the app.
+
 # Turborepo starter
 
 This Turborepo starter is maintained by the Turborepo core team.

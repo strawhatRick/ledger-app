@@ -1,8 +1,9 @@
+import { transact, type Database } from "./transaction";
 import {
   allocateVendorPayment,
   type AllocateVendorPaymentInput,
 } from "@ledger/engine";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   postAccountingEntries,
   vendorInvoicePostings,
@@ -61,10 +62,14 @@ export function validateVendorInvoiceAmounts(input: ReceiveVendorInvoiceInput) {
   const total = moneyCents(input.totalAmount);
 
   if (input.taxTreatment === "GST_NOT_APPLICABLE" && cgst + sgst + igst !== 0) {
-    throw new Error("GST_NOT_APPLICABLE invoices must have zero tax components");
+    throw new Error(
+      "GST_NOT_APPLICABLE invoices must have zero tax components",
+    );
   }
   if (total !== taxableBase + cgst + sgst + igst) {
-    throw new Error("Vendor invoice total must equal taxable base plus GST components");
+    throw new Error(
+      "Vendor invoice total must equal taxable base plus GST components",
+    );
   }
 }
 
@@ -73,7 +78,7 @@ function decimalToNumber(value: Prisma.Decimal): number {
 }
 
 export async function createVendorConsignment(
-  prisma: PrismaClient,
+  prisma: Database,
   input: CreateVendorConsignmentInput,
 ) {
   return prisma.vendorConsignment.create({
@@ -89,10 +94,10 @@ export async function createVendorConsignment(
 }
 
 export async function receiveVendorInvoice(
-  prisma: PrismaClient,
+  prisma: Database,
   input: ReceiveVendorInvoiceInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     validateVendorInvoiceAmounts(input);
     const consignment = await tx.vendorConsignment.findUnique({
       where: { id: input.consignmentId },
@@ -152,10 +157,10 @@ export async function receiveVendorInvoice(
 }
 
 export async function reconcileVendorInvoice(
-  prisma: PrismaClient,
+  prisma: Database,
   input: ReconcileVendorInvoiceInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     const invoice = await tx.vendorInvoice.findUnique({
       where: { id: input.invoiceId },
       include: {
@@ -166,12 +171,17 @@ export async function reconcileVendorInvoice(
     });
 
     if (!invoice || invoice.tenantId !== input.tenantId) {
-      throw new VendorInvoiceNotFoundError(`Vendor invoice not found: ${input.invoiceId}`);
+      throw new VendorInvoiceNotFoundError(
+        `Vendor invoice not found: ${input.invoiceId}`,
+      );
     }
     if (invoice.status === "RECONCILED") {
       return invoice;
     }
-    if (invoice.totalAmount.toString() !== invoice.consignment.liabilityAmount.toString()) {
+    if (
+      invoice.totalAmount.toString() !==
+      invoice.consignment.liabilityAmount.toString()
+    ) {
       throw new VendorInvoiceReconciliationError(
         "Vendor invoice total does not match the consignment liability; reconciliation requires a reviewed adjustment",
       );
@@ -181,7 +191,8 @@ export async function reconcileVendorInvoice(
       (sum, payment) => sum + decimalToNumber(payment.amount),
       0,
     );
-    const fullyPaid = paidAmount >= decimalToNumber(invoice.consignment.liabilityAmount);
+    const fullyPaid =
+      paidAmount >= decimalToNumber(invoice.consignment.liabilityAmount);
     const updatedInvoice = await tx.vendorInvoice.update({
       where: { id: invoice.id },
       data: { status: "RECONCILED" },
@@ -198,10 +209,10 @@ export async function reconcileVendorInvoice(
 }
 
 export async function createVendorPayment(
-  prisma: PrismaClient,
+  prisma: Database,
   input: CreateVendorPaymentInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     const consignments = await tx.vendorConsignment.findMany({
       where: {
         tenantId: input.tenantId,
@@ -272,7 +283,7 @@ export async function createVendorPayment(
 }
 
 export async function getVendorBalance(
-  prisma: PrismaClient,
+  prisma: Database,
   tenantId: string,
   projectId: string,
   vendorId: string,

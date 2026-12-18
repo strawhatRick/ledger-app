@@ -1,6 +1,12 @@
 "use client";
 
-import { Download, FilterList, Monitor, Payments, ReceiptLong } from "@mui/icons-material";
+import {
+  Download,
+  FilterList,
+  Monitor,
+  Payments,
+  ReceiptLong,
+} from "@mui/icons-material";
 import {
   Box,
   Button,
@@ -43,7 +49,16 @@ const vendorSpend: Array<[string, string, number]> = [
 ];
 
 export default function ReportsPage() {
-  const { projectId, tenantId, profitLoss, setProfitLoss, notify, isOperationBusy, runOperation } = useAppState();
+  const {
+    activeProjectName,
+    projectId,
+    tenantId,
+    profitLoss,
+    setProfitLoss,
+    notify,
+    isOperationBusy,
+    runOperation,
+  } = useAppState();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -54,7 +69,11 @@ export default function ReportsPage() {
         if (active) setProfitLoss(result);
       })
       .catch((error) => {
-        if (active) notify(error instanceof Error ? error.message : "Failed to load P&L", "error");
+        if (active)
+          notify(
+            error instanceof Error ? error.message : "Failed to load P&L",
+            "error",
+          );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -66,14 +85,23 @@ export default function ReportsPage() {
 
   async function refresh() {
     try {
-      setProfitLoss(await runOperation("pnl-refresh", () => getProfitLoss(projectId)));
+      setProfitLoss(
+        await runOperation("pnl-refresh", () => getProfitLoss(projectId)),
+      );
       notify("P&L refreshed from backend", "success");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Failed to refresh P&L", "error");
+      notify(
+        error instanceof Error ? error.message : "Failed to refresh P&L",
+        "error",
+      );
     }
   }
 
-  async function exportFile(path: string, filename: string, operationKey: string) {
+  async function exportFile(
+    path: string,
+    filename: string,
+    operationKey: string,
+  ) {
     try {
       const blob = await runOperation(operationKey, () =>
         downloadExport(`${path}?tenantId=${encodeURIComponent(tenantId)}`, {
@@ -90,29 +118,57 @@ export default function ReportsPage() {
 
   return (
     <AppShell>
-      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        sx={{ mt: 2, mb: 4, justifyContent: "space-between" }}
+      >
         <Box>
-          <Typography variant="h1" sx={{ fontSize: { xs: 36, md: 42 } }}>Project P&L Dashboard</Typography>
-          <Typography color="text.secondary">Real-time financial summary for Project Alpha.</Typography>
+          <Typography variant="h1" sx={{ fontSize: { xs: 36, md: 42 } }}>
+            Project P&L Dashboard
+          </Typography>
+          <Typography color="text.secondary">
+            Real-time financial summary for {activeProjectName}.
+          </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
-          <Button variant="outlined" onClick={refresh} disabled={isOperationBusy("pnl-refresh")}>
+          <Button
+            variant="outlined"
+            onClick={refresh}
+            disabled={isOperationBusy("pnl-refresh")}
+          >
             {isOperationBusy("pnl-refresh") ? "Refreshing..." : "Refresh P&L"}
           </Button>
           <Button
             variant="contained"
             startIcon={<Download />}
             disabled={isOperationBusy("close-out-export")}
-            onClick={() => exportFile(`/projects/${projectId}/close-out.xlsx`, `constructfin-${projectId}-close-out.xlsx`, "close-out-export")}
+            onClick={() =>
+              exportFile(
+                `/projects/${projectId}/close-out.xlsx`,
+                `constructfin-${projectId}-close-out.xlsx`,
+                "close-out-export",
+              )
+            }
           >
-            {isOperationBusy("close-out-export") ? "Exporting..." : "Export Close-out Report"}
+            {isOperationBusy("close-out-export")
+              ? "Exporting..."
+              : "Export Close-out Report"}
           </Button>
           <Button
             variant="outlined"
             disabled={isOperationBusy("tally-export")}
-            onClick={() => exportFile(`/projects/${projectId}/tally.xml`, `constructfin-${projectId}-tally.xml`, "tally-export")}
+            onClick={() =>
+              exportFile(
+                `/projects/${projectId}/tally.xml`,
+                `constructfin-${projectId}-tally.xml`,
+                "tally-export",
+              )
+            }
           >
-            {isOperationBusy("tally-export") ? "Exporting..." : "Export to Tally"}
+            {isOperationBusy("tally-export")
+              ? "Exporting..."
+              : "Export to Tally"}
           </Button>
         </Stack>
       </Stack>
@@ -121,13 +177,41 @@ export default function ReportsPage() {
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, md: 4 }}>
-          <MetricCard label="Total Revenue" value={`$${(profitLoss?.income ?? 4_250_000).toLocaleString()}`} helper="+12% vs revised budget" icon={<Payments color="primary" />} />
+          <MetricCard
+            label="Total income"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.income.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<Payments color="primary" />}
+          />
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
-          <MetricCard label="Total Costs" value={`$${(profitLoss?.expense ?? 2_840_500).toLocaleString()}`} helper="+3% vs original estimate" icon={<ReceiptLong color="secondary" />} />
+          <MetricCard
+            label="Total costs"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.expense.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<ReceiptLong color="secondary" />}
+          />
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
-          <MetricCard label="Gross Margin" value={profitLoss ? `$${profitLoss.profit.toLocaleString()}` : "33.16%"} helper={profitLoss ? "Live backend profit" : "$1,409,500.00"} icon={<Monitor />} inverse />
+          <MetricCard
+            label="Net profit"
+            value={
+              profitLoss
+                ? "INR " + profitLoss.profit.toLocaleString("en-IN")
+                : "Unavailable"
+            }
+            helper="Posted entries"
+            icon={<Monitor />}
+            inverse
+          />
         </Grid>
       </Grid>
 
@@ -135,9 +219,19 @@ export default function ReportsPage() {
         <Grid size={{ xs: 12, xl: 8 }}>
           <Card>
             <CardContent sx={{ p: 0 }}>
-              <Stack direction="row" sx={{ p: 3, borderBottom: 1, borderColor: "divider", justifyContent: "space-between" }}>
-                <Typography variant="h2">Cost Breakdown by Category</Typography>
-                <IconButton><FilterList /></IconButton>
+              <Stack
+                direction="row"
+                sx={{
+                  p: 3,
+                  borderBottom: 1,
+                  borderColor: "divider",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Typography variant="h2">Cost Breakdown (sample)</Typography>
+                <IconButton>
+                  <FilterList />
+                </IconButton>
               </Stack>
               <Box sx={{ overflowX: "auto" }}>
                 <Table>
@@ -152,16 +246,51 @@ export default function ReportsPage() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {breakdown.map(([code, description, budget, actuals, variance, status]) => (
-                      <TableRow hover key={code}>
-                        <TableCell sx={{ fontFamily: "var(--font-geist-mono)" }}>{code}</TableCell>
-                        <TableCell>{description}</TableCell>
-                        <TableCell align="right" sx={{ fontFamily: "var(--font-geist-mono)" }}>{budget}</TableCell>
-                        <TableCell align="right" sx={{ fontFamily: "var(--font-geist-mono)" }}>{actuals}</TableCell>
-                        <TableCell align="right" sx={{ fontFamily: "var(--font-geist-mono)", color: variance.startsWith("-") ? "error.main" : "#15803d" }}>{variance}</TableCell>
-                        <TableCell align="center"><StatusChip label={status} /></TableCell>
-                      </TableRow>
-                    ))}
+                    {breakdown.map(
+                      ([
+                        code,
+                        description,
+                        budget,
+                        actuals,
+                        variance,
+                        status,
+                      ]) => (
+                        <TableRow hover key={code}>
+                          <TableCell
+                            sx={{ fontFamily: "var(--font-geist-mono)" }}
+                          >
+                            {code}
+                          </TableCell>
+                          <TableCell>{description}</TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{ fontFamily: "var(--font-geist-mono)" }}
+                          >
+                            {budget}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{ fontFamily: "var(--font-geist-mono)" }}
+                          >
+                            {actuals}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{
+                              fontFamily: "var(--font-geist-mono)",
+                              color: variance.startsWith("-")
+                                ? "error.main"
+                                : "#15803d",
+                            }}
+                          >
+                            {variance}
+                          </TableCell>
+                          <TableCell align="center">
+                            <StatusChip label={status} />
+                          </TableCell>
+                        </TableRow>
+                      ),
+                    )}
                   </TableBody>
                 </Table>
               </Box>
@@ -171,19 +300,32 @@ export default function ReportsPage() {
         <Grid size={{ xs: 12, xl: 4 }}>
           <Card sx={{ height: "100%" }}>
             <CardContent>
-              <Typography variant="h2" sx={{ mb: 4 }}>Top Vendor Spend</Typography>
+              <Typography variant="h2" sx={{ mb: 4 }}>
+                Vendor Spend (sample)
+              </Typography>
               <Stack spacing={3}>
                 {vendorSpend.map(([vendor, spend, value]) => (
                   <Box key={vendor}>
-                    <Stack direction="row" sx={{ justifyContent: "space-between" }}>
+                    <Stack
+                      direction="row"
+                      sx={{ justifyContent: "space-between" }}
+                    >
                       <Typography>{vendor}</Typography>
-                      <Typography sx={{ fontFamily: "var(--font-geist-mono)" }}>{spend}</Typography>
+                      <Typography sx={{ fontFamily: "var(--font-geist-mono)" }}>
+                        {spend}
+                      </Typography>
                     </Stack>
-                    <LinearProgress variant="determinate" value={Number(value)} sx={{ mt: 1, height: 10, borderRadius: 5 }} />
+                    <LinearProgress
+                      variant="determinate"
+                      value={Number(value)}
+                      sx={{ mt: 1, height: 10, borderRadius: 5 }}
+                    />
                   </Box>
                 ))}
               </Stack>
-              <Button component={Link} href="/vendors" fullWidth sx={{ mt: 6 }}>View Full Vendor Ledger</Button>
+              <Button component={Link} href="/vendors" fullWidth sx={{ mt: 6 }}>
+                View Full Vendor Ledger
+              </Button>
             </CardContent>
           </Card>
         </Grid>

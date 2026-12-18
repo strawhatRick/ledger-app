@@ -1,9 +1,10 @@
+import { transact, type Database } from "./transaction";
 import {
   allocateCustomerGstSettlement,
   allocateCustomerPayment,
   type AllocateCustomerPaymentInput,
 } from "@ledger/engine";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   customerGstSettlementPostings,
   customerPaymentPostings,
@@ -50,10 +51,10 @@ function decimalToNumber(value: Prisma.Decimal): number {
 }
 
 export async function createGstDeclaration(
-  prisma: PrismaClient,
+  prisma: Database,
   input: CreateGstDeclarationInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     const agreement = await tx.customerAgreement.findUnique({
       where: { id: input.agreementId },
       include: { gstDeclaration: true },
@@ -63,7 +64,9 @@ export async function createGstDeclaration(
       throw new Error(`Customer agreement not found: ${input.agreementId}`);
     }
     if (input.tenantId && input.tenantId !== agreement.tenantId) {
-      throw new Error("Customer agreement does not belong to the requested tenant");
+      throw new Error(
+        "Customer agreement does not belong to the requested tenant",
+      );
     }
     if (agreement.gstDeclaration) {
       throw new Error("GST declaration is immutable and already exists");
@@ -78,7 +81,9 @@ export async function createGstDeclaration(
         attachment.tenantId !== agreement.tenantId ||
         attachment.entityId !== agreement.id
       ) {
-        throw new Error("GST declaration attachment does not belong to this agreement");
+        throw new Error(
+          "GST declaration attachment does not belong to this agreement",
+        );
       }
     }
 
@@ -95,10 +100,10 @@ export async function createGstDeclaration(
 }
 
 export async function createCustomerPayment(
-  prisma: PrismaClient,
+  prisma: Database,
   input: CreateCustomerPaymentInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     const agreement = await tx.customerAgreement.findUnique({
       where: { id: input.agreementId },
       include: {
@@ -119,7 +124,9 @@ export async function createCustomerPayment(
     }
 
     if (agreement.status !== "ACTIVE") {
-      throw new Error("Customer payments can only be recorded on active agreements");
+      throw new Error(
+        "Customer payments can only be recorded on active agreements",
+      );
     }
 
     const allocationInput: AllocateCustomerPaymentInput = {
@@ -133,7 +140,8 @@ export async function createCustomerPayment(
           0,
           decimalToNumber(milestone.baseAmount) -
             milestone.allocations.reduce(
-              (sum, allocation) => sum + decimalToNumber(allocation.taxableBase),
+              (sum, allocation) =>
+                sum + decimalToNumber(allocation.taxableBase),
               0,
             ),
         ).toFixed(2),
@@ -149,7 +157,9 @@ export async function createCustomerPayment(
     const allocation = allocateCustomerPayment(allocationInput);
 
     if (allocation.totalAllocated === 0) {
-      throw new Error("No outstanding milestone balance is available for this payment");
+      throw new Error(
+        "No outstanding milestone balance is available for this payment",
+      );
     }
 
     const payment = await tx.customerPayment.create({
@@ -186,10 +196,11 @@ export async function createCustomerPayment(
       );
       if (!milestone) continue;
 
-      const allocatedBase = milestone.allocations.reduce(
-        (sum, previous) => sum + decimalToNumber(previous.taxableBase),
-        0,
-      ) + item.taxableBase;
+      const allocatedBase =
+        milestone.allocations.reduce(
+          (sum, previous) => sum + decimalToNumber(previous.taxableBase),
+          0,
+        ) + item.taxableBase;
       await tx.customerMilestone.update({
         where: { id: item.milestoneId },
         data: {
@@ -261,10 +272,10 @@ export async function createCustomerPayment(
 }
 
 export async function createCustomerGstSettlement(
-  prisma: PrismaClient,
+  prisma: Database,
   input: CreateCustomerGstSettlementInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transact(prisma, async (tx) => {
     const agreement = await tx.customerAgreement.findUnique({
       where: { id: input.agreementId },
       include: {
@@ -283,7 +294,9 @@ export async function createCustomerGstSettlement(
       throw new Error(`Customer agreement not found: ${input.agreementId}`);
     }
     if (agreement.tenantId !== input.tenantId) {
-      throw new Error("Customer agreement does not belong to the requested tenant");
+      throw new Error(
+        "Customer agreement does not belong to the requested tenant",
+      );
     }
 
     const allocation = allocateCustomerGstSettlement(
@@ -326,16 +339,19 @@ export async function createCustomerGstSettlement(
     );
 
     for (const item of allocation.allocations) {
-      const invoice = agreement.invoices.find((candidate) => candidate.id === item.invoiceId);
+      const invoice = agreement.invoices.find(
+        (candidate) => candidate.id === item.invoiceId,
+      );
       if (!invoice) continue;
       const invoiceGst = invoice.lines.reduce(
         (sum, line) => sum + decimalToNumber(line.totalGst),
         0,
       );
-      const settled = invoice.gstSettlements.reduce(
-        (sum, settlement) => sum + decimalToNumber(settlement.amount),
-        0,
-      ) + item.amount;
+      const settled =
+        invoice.gstSettlements.reduce(
+          (sum, settlement) => sum + decimalToNumber(settlement.amount),
+          0,
+        ) + item.amount;
       if (settled >= invoiceGst) {
         await tx.customerInvoice.update({
           where: { id: invoice.id },
@@ -364,7 +380,7 @@ export async function createCustomerGstSettlement(
 }
 
 export async function getCustomerAgreementBalance(
-  prisma: PrismaClient,
+  prisma: Database,
   agreementId: string,
 ) {
   const agreement = await prisma.customerAgreement.findUnique({
@@ -408,7 +424,9 @@ export async function getCustomerAgreementBalance(
       baseAmount: decimalToNumber(milestone.baseAmount),
       paidBase: Number(paidBase.toFixed(2)),
       baseOutstanding: Number(
-        Math.max(0, decimalToNumber(milestone.baseAmount) - paidBase).toFixed(2),
+        Math.max(0, decimalToNumber(milestone.baseAmount) - paidBase).toFixed(
+          2,
+        ),
       ),
       gstRecorded: Number(pendingGst.toFixed(2)),
       status: milestone.status,
@@ -423,7 +441,8 @@ export async function getCustomerAgreementBalance(
         0,
       ) -
       invoice.gstSettlements.reduce(
-        (settledSum, settlement) => settledSum + decimalToNumber(settlement.amount),
+        (settledSum, settlement) =>
+          settledSum + decimalToNumber(settlement.amount),
         0,
       ),
     0,

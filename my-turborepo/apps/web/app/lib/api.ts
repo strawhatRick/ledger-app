@@ -8,13 +8,32 @@ import type {
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000";
 
-async function requestJson<T>(
+export function selectWorkspace(tenantId: string, projectId: string) {
+  sessionStorage.setItem("cf-scope", JSON.stringify({ tenantId, projectId }));
+}
+export function selectedWorkspace(): { tenantId?: string; projectId?: string } {
+  return JSON.parse(sessionStorage.getItem("cf-scope") || "{}");
+}
+function scopeHeaders(): Record<string, string> {
+  const { tenantId, projectId } = selectedWorkspace();
+  return {
+    "X-ConstructFin": "1",
+    "X-Tenant-Id": tenantId || "",
+    "X-Project-Id": projectId || "",
+  };
+}
+function expired(response: Response) {
+  if (response.status === 401 && !location.pathname.startsWith("/login"))
+    location.replace("/login");
+}
+export async function requestJson<T>(
   path: string,
   method: "GET" | "POST",
   body?: unknown,
   options?: { idempotencyKey?: string; tenantId?: string },
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers = scopeHeaders();
+  if (method === "POST" && body === undefined) body = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (options?.idempotencyKey) {
     headers["Idempotency-Key"] = options.idempotencyKey;
@@ -22,10 +41,13 @@ async function requestJson<T>(
   if (options?.tenantId) headers["X-Tenant-Id"] = options.tenantId;
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
+    credentials: "include",
+    cache: "no-store",
     headers: Object.keys(headers).length > 0 ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
+  expired(response);
   const text = await response.text();
   const payload = text ? (JSON.parse(text) as unknown) : null;
 
@@ -223,7 +245,6 @@ export type StockMutationInput = {
   locationId: string;
   quantity: string | number;
   occurredAt?: string;
-  approvedBy: string;
   reference?: string;
 };
 
@@ -238,7 +259,12 @@ export async function createStockLocation(
   input: { projectId: string; name: string },
   options?: RequestOptions,
 ) {
-  return requestJson<{ id: string }>("/stock/locations", "POST", input, options);
+  return requestJson<{ id: string }>(
+    "/stock/locations",
+    "POST",
+    input,
+    options,
+  );
 }
 
 export async function consumeStock(
@@ -269,21 +295,39 @@ export async function returnStock(
   input: StockMutationInput,
   options?: RequestOptions,
 ) {
-  return requestJson<{ movement: { id: string } }>("/stock/returns", "POST", input, options);
+  return requestJson<{ movement: { id: string } }>(
+    "/stock/returns",
+    "POST",
+    input,
+    options,
+  );
 }
 
 export async function wasteStock(
   input: StockMutationInput,
   options?: RequestOptions,
 ) {
-  return requestJson<{ movement: { id: string } }>("/stock/wastage", "POST", input, options);
+  return requestJson<{ movement: { id: string } }>(
+    "/stock/wastage",
+    "POST",
+    input,
+    options,
+  );
 }
 
 export async function adjustStock(
-  input: StockMutationInput & { direction: "INCREASE" | "DECREASE"; unitCost?: string | number },
+  input: StockMutationInput & {
+    direction: "INCREASE" | "DECREASE";
+    unitCost?: string | number;
+  },
   options?: RequestOptions,
 ) {
-  return requestJson<{ movement: { id: string } }>("/stock/adjustments", "POST", input, options);
+  return requestJson<{ movement: { id: string } }>(
+    "/stock/adjustments",
+    "POST",
+    input,
+    options,
+  );
 }
 
 export async function getStockBalance(
@@ -309,15 +353,22 @@ export async function downloadExport(
   path: string,
   options?: RequestOptions,
 ): Promise<Blob> {
-  const headers: Record<string, string> = {};
-  if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  const headers = scopeHeaders();
+  if (options?.idempotencyKey)
+    headers["Idempotency-Key"] = options.idempotencyKey;
   if (options?.tenantId) headers["X-Tenant-Id"] = options.tenantId;
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+  expired(response);
   if (!response.ok) throw new Error(`Export failed (${response.status})`);
   return response.blob();
 }
 
 export type CreateEntryInput = {
+  notes?: string;
   projectId: string;
   partyId: string;
   vendorName: string;
@@ -330,8 +381,12 @@ export type CreateEntryInput = {
 
 export async function createAndSubmitEntry(input: CreateEntryInput) {
   const entry = await requestJson<StagingEntry>("/staging", "POST", input);
-  await requestJson(`/staging/${entry.id}/submit`, "POST", {});
-  return { ...entry, status: "SUBMITTED" as const };
+  const submission = await requestJson<{ status: "APPROVED" | "SUBMITTED" }>(
+    `/staging/${entry.id}/submit`,
+    "POST",
+    { notes: input.notes },
+  );
+  return { ...entry, status: submission.status };
 }
 
 export async function createPostingBatch(projectId: string, label: string) {

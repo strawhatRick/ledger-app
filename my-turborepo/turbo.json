@@ -1,7 +1,16 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
-  "globalPassThroughEnv": ["DATABASE_URL"],
+  "globalPassThroughEnv": [
+    "DATABASE_URL",
+    "WEB_ORIGIN",
+    "GOOGLE_CLIENT_ID",
+    "MSG91_AUTH_KEY",
+    "MSG91_WIDGET_ID",
+    "SMS_DAILY_CAP",
+    "NODE_ENV",
+    "NEXT_PUBLIC_API_BASE_URL"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -15,6 +24,7 @@
       "dependsOn": ["^check-types"]
     },
     "test": {
+      "cache": false,
       "dependsOn": ["^test"],
       "outputs": []
     },

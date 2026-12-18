@@ -64,5 +64,15 @@ export function toHttpError(error: unknown): HttpError {
     return new HttpError(422, error.message);
   }
 
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    ["P2034", "P2002", "P2025"].includes(String(error.code))
+  )
+    return new HttpError(
+      409,
+      "Record already exists or changed. Refresh and try again.",
+    );
   return new HttpError(500, "Internal server error");
 }
